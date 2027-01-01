@@ -89,8 +89,8 @@ mutual
       exact .C_IssuePathBases x7 x8 x9 x10 x11 x12 x13 x14
     | @HasTypeCQ.C_CheckAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 =>
       exact .C_CheckAt x14
-    | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 =>
-      exact .C_Sub₀ (HasTypeCQ.local_zero x12 hL) x13 x14 x15 x16 x17
+    | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 _ x12 x13 x14 x15 x16 x17 xh1 xh2 xh3 =>
+      exact .C_Sub (HasTypeCQ.local_zero x12 hL) x13 x14 x15 x16 x17 xh1 xh2 xh3
     | @HasTypeCQ.C_Eff _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
       exact .C_Eff (HasTypeCQ.local_zero x11 hL) x12
   termination_by structural h
@@ -177,8 +177,8 @@ mutual
       exact .C_IssuePathBases x7 x8 x9 x10 x11 x12 x13 x14
     | @HasTypeCQ.C_CheckAt _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 =>
       exact .C_CheckAt x14
-    | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 x13 x14 x15 x16 x17 =>
-      exact .C_Sub₀ (HasTypeCQ.withReturn x12 (by rw [hΨ] <;> rfl) (by simp [hR]) _) x13 x14 x15 x16 x17
+    | @HasTypeCQ.C_Sub _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 _ x12 x13 x14 x15 x16 x17 xh1 xh2 xh3 =>
+      exact .C_Sub (HasTypeCQ.withReturn x12 (by rw [hΨ] <;> rfl) (by simp [hR]) _) x13 x14 x15 x16 x17 xh1 xh2 xh3
     | @HasTypeCQ.C_Eff _ _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 x12 =>
       exact .C_Eff (HasTypeCQ.withReturn x11 (by rw [hΨ] <;> rfl) (by simp [hR]) _) x12
   termination_by structural h

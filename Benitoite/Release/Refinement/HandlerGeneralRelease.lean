@@ -362,9 +362,9 @@ private theorem use_inputs_all {P B Ψ Q C Γ Φ R code a e L v m}
       HasTypeCQ P B Ψ Q C Γ Φ R m a e L ∧ e.mem (.name stateEff (.fixed .top)) := by
   match h with
   | .C_Use hv hr hb he => cases hh; exact ⟨⟨_,hv,hr⟩,hb,he⟩
-  | .C_Sub hb hl he hw hs hd =>
+  | .C_Sub hb hl he hw hs hd _ _ _ =>
     obtain ⟨hv,hb,hm⟩ := use_inputs_all hb hh
-    exact ⟨hv,.C_Sub₀ hb hl he hw hs hd,HandlerGeneral.covers_state he hm⟩
+    exact ⟨hv,.C_Sub₀ hb hl.stripScope_nil he hw hs hd,HandlerGeneral.covers_state he hm⟩
   | .C_Normal hb =>
     obtain ⟨hv,hb,hm⟩ := use_inputs_all hb hh
     exact ⟨hv,.C_Normal hb,hm⟩

@@ -144,9 +144,9 @@ private theorem lazy_inv {P B Ψ Q C Γ Φ R code a e L m}
       Ty.LeQ P [] .empty Γ Φ (.lazy x) a := by
   match h with
   | .C_Lazy hb ha => cases hc; exact ⟨_,ha,hb,.refl⟩
-  | .C_Sub hh hl _ _ _ _ =>
+  | .C_Sub hh hl _ _ _ _ _ _ _ =>
     obtain ⟨x,hx,hb,hle⟩ := lazy_inv hh hc
-    exact ⟨x,hx,hb,.trans hle hl⟩
+    exact ⟨x,hx,hb,.trans hle hl.stripScope_nil⟩
   | .C_Normal hh =>
     obtain ⟨x,hx,hb,hle⟩ := lazy_inv hh hc
     exact ⟨x,hx,hb,.trans hle (.convert (Ty.norm_idem _).symm)⟩
@@ -203,7 +203,7 @@ private theorem return_inv {P B Ψ Q C Γ Φ R code a e L v}
     HasTypeVQ P B Ψ Q C Γ Φ v a := by
   match h with
   | .C_Return hv => cases hc; exact hv
-  | .C_Sub hh hl _ hw hs hd => exact .V_Sub₀ (return_inv hh hc) hl hw hs hd
+  | .C_Sub hh hl _ hw hs hd _ _ _ => exact .V_Sub₀ (return_inv hh hc) hl.stripScope_nil hw hs hd
   | .C_Normal hh => exact (return_inv hh hc).V_Normal
   | .C_Eff hh _ => exact return_inv hh hc
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Lazy .. | .C_Let .. | .C_App .. |
@@ -233,8 +233,8 @@ private theorem value_closed_wf {P B Ψ Q C Γ Φ v a}
     exact hh'
   | .V_LocRef hl _ | .V_LocLazy hl _ => exact hw _ _ hl
   | .V_Normal hh => exact Ty.wf_norm (value_closed_wf hh hw hC hΓ)
-  | .V_Sub _ _ ha _ _ => subst C Γ; exact ha
-  | .V_Refine hh hi ht hs hp _ _ _ =>
+  | .V_Sub _ _ ha _ _ _ _ _ => subst C Γ; exact ha
+  | .V_Refine hh hi ht hs hp _ _ _ _ _ _ =>
     exact ⟨value_closed_wf hh hw hC hΓ,by simpa [hΓ] using hp,hi.ordinary⟩
   | .V_AtError hs => rw [hs.errorType_eq]; trivial
   | .V_PathBases .. | .V_ScopePattern .. | .V_Bytes .. => trivial
@@ -259,7 +259,7 @@ private theorem pure_ret {P B Ψ R v a e}
     | mk _ _ _ _ hfw _ _ hf =>
       intro p hp
       have hh := hf p (List.mem_append_right _ hp)
-      rwa [Pred.bind_closed (hfw p hp).1] at hh
+      rw [Pred.bind_closed (hfw p hp).1] at hh; exact hh.stripScope_nil
   have hb := hbody.weaken_conditions hA hw (Ξ := []) (by simpa [Ctx.facts] using hΦ)
   have hc0 : code0.resolveLocals ρ = .ret v := (Closure.mk.inj hq).2.symm
   have htag : (match code0 with | .ret _ => true | _ => false) = true := by

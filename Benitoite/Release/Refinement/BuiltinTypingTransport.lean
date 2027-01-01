@@ -78,9 +78,9 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con h0 h1 h2 h3 (h4.of_fields fields) h5
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.of_fields fields) h1 h2 h3
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.of_fields fields) h1 h2 h3
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.of_fields fields) h1 h2 h3 h4
+    | .V_Sub h0 h1 h2 h3 h4 h8 h9 h10 => exact .V_Sub (h0.of_fields fields) h1 h2 h3 h4 (fun x hx => (h8 x hx).of_fields fields) h9 h10
     | .V_Normal h0 => exact .V_Normal (h0.of_fields fields)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 => exact .V_Refine₀ (h0.of_fields fields) h1 h2 h3 h4 h5 h6 h7
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 => exact .V_Refine (h0.of_fields fields) h1 h2 h3 h4 h5 h6 h7 (fun x hx => (h8 x hx).of_fields fields) h9 h10
   theorem HasTypeVsQ.of_fields {P B B' Ψ Q C Γ Φ vs as}
       (fields : Builtins.TypingFieldsEq B B') (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ P B' Ψ Q C Γ Φ vs as := by
@@ -120,7 +120,7 @@ mutual
     | .C_External h0 h1 h2 h3 => exact .C_External h0 h1 (h2.of_fields fields) (h3.of_fields fields)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg (fields.sig ▸ h0) h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.of_fields fields)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.of_fields fields) h1 h2 h3 h4 h5
+    | .C_Sub h0 h1 h2 h3 h4 h5 h8 h9 h10 => exact .C_Sub (h0.of_fields fields) h1 h2 h3 h4 h5 (fun x hx => (h8 x hx).of_fields fields) h9 h10
     | .C_Eff h0 h1 => exact .C_Eff (h0.of_fields fields) h1
   theorem HasTypeTelArgsQ.of_fields {P B B' Ψ Q C Γ Φ ws t a e}
       (fields : Builtins.TypingFieldsEq B B') (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
@@ -138,7 +138,7 @@ mutual
       (fields : Builtins.TypingFieldsEq B B') (typed : CaptureOk P B Ψ R Γ Φ cap) :
       CaptureOk P B' Ψ R Γ Φ cap := by
     match typed with
-    | .mk h0 h1 h2 h3 h4 h5 h6 h7 => exact .mk h0 h1 h2 h3 h4 h5 (fun i a hi => (h6 i a hi).of_fields fields) h7
+    | .mk h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 => exact .mk h0 h1 h2 h3 h4 h5 (fun i a hi => (h6 i a hi).of_fields fields) h7 (fun x hx => (h8 x hx).of_fields fields) h9 h10
   theorem DependentClosureTy.of_fields {P B B' Ψ body t}
       (fields : Builtins.TypingFieldsEq B B') (typed : DependentClosureTy P B Ψ body t) :
       DependentClosureTy P B' Ψ body t := by

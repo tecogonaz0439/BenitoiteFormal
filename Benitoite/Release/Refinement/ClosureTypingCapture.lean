@@ -45,7 +45,7 @@ theorem HasTypeVQ.notContCore {P B Ψ Q C Γ Φ v a}
   match h with
   | .V_Var hi ho => exact Ty.notContCore_of_wf_ordinary (hw _ _ hi) ho
   | .V_Normal hv => exact (Ty.notContCore_norm _).mpr (hv.notContCore hw)
-  | .V_Sub hv hl _ _ _ => exact hl.notContCore.mp (hv.notContCore hw)
+  | .V_Sub hv hl _ _ _ _ _ _ => exact hl.notContCore.mp (hv.notContCore hw)
   | .V_Refine hv .. => exact hv.notContCore hw
   | .V_AtError hs => rw [hs.errorType_eq]; simp [Ty.NotContCore,Ty.core,atErrorType]
   | .V_Const (c := c) _ => cases c <;> simp [Ty.NotContCore,Ty.core,Const.type]
@@ -150,9 +150,9 @@ theorem CaptureOk.substOk {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap
   | mk _ _ _ _ _ _ hi _ => exact hi
 
 theorem CaptureOk.conditions {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
-    ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p) := by
+    ∀ p ∈ Γ.facts ++ Φ, Ctx.Derives P B Ψ Qempty [] [] [] (predBind (valEnv cap.env).values p) := by
   cases h with
-  | mk _ _ _ _ _ _ _ hf => exact hf
+  | mk _ _ _ _ _ _ _ hf hvs hdc htv => exact fun p hp => ⟨_, ⟨hvs, hdc, htv⟩, hf p hp⟩
 
 theorem CaptureOk.transport {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
     Transport (valEnv cap.env) Γ Φ [] [] :=

@@ -156,7 +156,7 @@ private theorem op_subst {P B Ψ Q C Γ Φ v a} (h : HasTypeVQ P B Ψ Q C Γ Φ 
     simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
       Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
     exact out
-  | .V_Sub (b := b) hv hl hw hs hd =>
+  | .V_Sub (b := b) hv hl hw hs hd _ _ _ =>
     intro C0 C1 o us ranges ts es Q' hC he hf inp hq
     have hsrc : Ty.Annotation P (C1 ++ C0) Γ b := by simpa only [hC] using Ty.Annotation.mk hw hs hd
     have ha := hsrc.substAt hf inp
@@ -241,7 +241,7 @@ private theorem fun_subst {P B Ψ Q C Γ Φ v a} (h : HasTypeVQ P B Ψ Q C Γ Φ
     simp only [Val.substTyAt, Ty.substAt, substTypeAt, Ty.bind, Ty.rawBind,
       Ty.norm, Tel.substAt, Tel.bind, Tel.norm_idem] at out ⊢
     exact out
-  | .V_Sub (b := b) hv hl hw hs hd =>
+  | .V_Sub (b := b) hv hl hw hs hd _ _ _ =>
     intro C0 C1 f us fs ranges ts es Q' hC he hf inp hq
     have hsrc : Ty.Annotation P (C1 ++ C0) Γ b := by
       simpa only [hC] using Ty.Annotation.mk hw hs hd

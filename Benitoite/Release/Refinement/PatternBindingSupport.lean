@@ -31,11 +31,11 @@ theorem observable_annotation {P B Ψ Q C Γ Φ v a}
     | .V_LocRef .. | .V_LocLazy .. | .V_Super .. =>
       obtain ⟨s, hs⟩ := observable
       cases hs
-    | .V_Sub _ _ hwb hsb hdb => exact ⟨hwb, hsb, hdb⟩
+    | .V_Sub _ _ hwb hsb hdb _ _ _ => exact ⟨hwb, hsb, hdb⟩
     | .V_Normal hv => exact (observable_annotation hv hΓ (by
         obtain ⟨s, hs⟩ := observable
         exact ⟨s, (Ty.hasSort_norm _ _).mp hs⟩)).norm
-    | .V_Refine hv hsort _ hsp hwp _ hda hdp =>
+    | .V_Refine hv hsort _ hsp hwp _ hda hdp _ _ _ =>
       have ha := observable_annotation hv hΓ ⟨_,hsort⟩
       exact ⟨⟨ha.wf, hwp, hsort.ordinary⟩, ⟨ha.sorted, hsp⟩, ⟨hda, hdp⟩⟩
 termination_by structural h
@@ -45,10 +45,10 @@ theorem refined_annotation {P B Ψ Q C Γ Φ v a}
     (preds : a.refinementPredicates ≠ []) : Ty.Annotation P C Γ a := by
   match h with
   | .V_Var hi _ => subst Γ; simp at hi
-  | .V_Sub _ _ hw hs hd => exact ⟨hw,hs,hd⟩
+  | .V_Sub _ _ hw hs hd _ _ _ => exact ⟨hw,hs,hd⟩
   | .V_Normal hv =>
     exact (refined_annotation hv hΓ (by simpa only [Ty.predicates_norm] using preds)).norm
-  | .V_Refine hv hi _ hs hw _ hda hdp =>
+  | .V_Refine hv hi _ hs hw _ hda hdp _ _ _ =>
     have ha := observable_annotation hv hΓ ⟨_,hi⟩
     exact ⟨⟨ha.wf,hw,hi.ordinary⟩,⟨ha.sorted,hs⟩,⟨hda,hdp⟩⟩
   | .V_AtError he => rw [he.errorType_eq] at preds; exact (preds rfl).elim

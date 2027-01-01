@@ -112,7 +112,7 @@ mutual
     | .C_External hd he hi hv => exact .C_External hd he hi hv
     | .C_IssuePathBases h0 h1 h2 h3 h4 h5 h6 h7 => exact .C_IssuePathBases h0 h1 h2 h3 h4 h5 h6 h7
     | .C_CheckAt ha => exact .C_CheckAt ha
-    | .C_Sub hb hl hc hw hsort hd => exact .C_Sub₀ (comp_return hb hs hr) hl hc hw hsort hd
+    | .C_Sub hb hl hc hw hsort hd hvs hdc htv => exact .C_Sub (comp_return hb hs hr) hl hc hw hsort hd hvs hdc htv
     | .C_Eff hb he => exact .C_Eff (comp_return hb hs hr) he
   termination_by structural h
 

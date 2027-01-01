@@ -5,6 +5,7 @@ import Benitoite.Release.Refinement.TypeShiftSyntax
 import Benitoite.Release.Refinement.TypingShift
 import Benitoite.Release.Refinement.ValueRenameAlgebra
 import Benitoite.Release.Refinement.PatternTransport
+import Benitoite.Release.Refinement.CoreScopeDerives
 
 /-! # 値の代入の像の型付け
 
@@ -138,15 +139,16 @@ theorem predBind_upSubst_shift (p : Pred) (σ : Nat → Val) (k : Nat) :
 
 theorem TypedImages.conditions_params {P B store Q C Γ Δ Ξ σ Φ}
     (_h : TypedImages P B store Q C Γ Δ Ξ σ)
-    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) (ps : List Ty) :
+    (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) (ps : List Ty)
+    (hA : Builtins.ValueAssumptions P B) (hstore : StoreTy.WF store) :
     ∀ p ∈ liftMany ps.length Φ,
-      Entails [] .empty (bindParams Δ (ps.map (substTyValues σ))).sortTable ((bindParams Δ (ps.map (substTyValues σ))).facts ++ liftMany ps.length Ξ)
+      Ctx.Derives P B store Q C (bindParams Δ (ps.map (substTyValues σ))) (liftMany ps.length Ξ)
         (predBind (valEnv (upSubst ps.length σ)).values p) := by
   intro p hp
   rw [liftMany_eq] at hp
   obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
   rw [predBind_upSubst_shift]
-  simpa only [List.length_map] using (hf q hq).under_params (ps.map (substTyValues σ))
+  simpa only [List.length_map] using (hf q hq).under_params hA hstore (ps.map (substTyValues σ))
 
 theorem TypedImages.observation {P B store Q C Γ Δ Ξ σ} {v : Val} {t : Term} {sort : «Sort»}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) (ht : v.toTerm? = some t)

@@ -70,10 +70,10 @@ private theorem issue_source {P B Ψ Q C Γ Φ Rs m a e L cap R b}
     Ty.LeQ P [] .empty [] [] .pathBases (cap.closeTy a) := by
   match h with
   | .C_IssuePathBases _ _ _ _ _ _ _ _ => subst Q C; cases hm; exact .refl
-  | .C_Sub hb hl _ _ _ _ =>
+  | .C_Sub hb hl _ _ _ _ _ _ _ =>
     have hh := issue_source hb hc hQ hC hm
     subst Q C
-    exact .trans hh (hl.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .trans hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
   | .C_Normal hb =>
     simpa only [Capture.closeTy,substTyValues_norm_source] using issue_source hb hc hQ hC hm
   | .C_Eff hb _ => exact issue_source hb hc hQ hC hm

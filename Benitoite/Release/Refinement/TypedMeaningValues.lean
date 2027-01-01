@@ -453,7 +453,7 @@ mutual
       subst hΓ hΦ
       exact valueMeaning_sub valid sub (by simp [Ctx.facts]) (by simp) m
     | .V_Normal hv => exact (ValueMeaning.norm_iff _ _ _ _).mpr (typed_meaning_aux valid hv hΓ hΦ)
-    | .V_Refine hv _ ht _ _ he _ declared =>
+    | .V_Refine hv _ ht _ _ he _ declared _ _ _ =>
       have m := typed_meaning_aux valid hv hΓ hΦ
       subst hΓ hΦ
       refine ValueMeaning.refined_iff.mpr ⟨m, ?_⟩

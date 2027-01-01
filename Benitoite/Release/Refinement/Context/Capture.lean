@@ -133,8 +133,8 @@ theorem CaptureOk.extendHidden {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ �
     CaptureOk P B Ψ R Γ.extendNone (Φ.map Pred.lift) (cap.extend w) := by
   have hm := ShiftMap.outerValue Γ none
   cases h with
-  | mk hw hn hh hs hf hground himg hfact =>
-    apply CaptureOk.mk₀
+  | mk hw hn hh hs hf hground himg hfact hcvs hcdc hctv =>
+    apply CaptureOk.mk
     · intro i b hi
       cases i with
       | zero => cases hi
@@ -193,6 +193,9 @@ theorem CaptureOk.extendHidden {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ �
       · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
         rw [Capture.bind_extend_lift]
         exact hfact q (List.mem_append_right _ hq)
+    · exact hcvs
+    · exact hcdc
+    · exact hctv
 
 /-- E_Op は継続の場所 .loc κ を some の継続の位置へ加える。 -/
 theorem CaptureOk.extendCont {P B Ψ R Γ Φ cap b t e b' t' e' l} (h : CaptureOk P B Ψ R Γ Φ cap)
@@ -205,8 +208,8 @@ theorem CaptureOk.extendCont {P B Ψ R Γ Φ cap b t e b' t' e' l} (h : CaptureO
     CaptureOk P B Ψ R (Γ.extend (.cont b t e)) (Φ.map Pred.lift) (cap.extend (.loc l)) := by
   have hm := ShiftMap.outerValue Γ (some ((Ty.cont b t e).shiftV 1 0))
   cases h with
-  | mk hw hn hh hs hf hground himg hfact =>
-    apply CaptureOk.mk₀
+  | mk hw hn hh hs hf hground himg hfact hcvs hcdc hctv =>
+    apply CaptureOk.mk
     · intro i x hi
       cases i with
       | zero =>
@@ -279,6 +282,9 @@ theorem CaptureOk.extendCont {P B Ψ R Γ Φ cap b t e b' t' e' l} (h : CaptureO
       · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
         rw [Capture.bind_extend_lift]
         exact hfact q (List.mem_append_right _ hq)
+    · exact hcvs
+    · exact hcdc
+    · exact hctv
 
 theorem CaptureOk.extendTel {P B Ψ R Γ Φ cap t vs a e} (h : CaptureOk P B Ψ R Γ Φ cap)
     (ht : Ty.Annotation P [] Γ (.dependentFn t))

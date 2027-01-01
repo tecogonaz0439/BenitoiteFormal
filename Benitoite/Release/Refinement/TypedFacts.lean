@@ -61,7 +61,7 @@ theorem HasTypeVQ.flexible {P B store Q C Γ Φ v a}
     have ho := Ty.observationType_norm a'
     obtain ⟨x, b, rfl, hx, hb⟩ := hv.flexible ((Ty.obsFlexible_iff_of_observationType ho).mp hf) ht
     exact ⟨x, b, rfl, hx, hb.trans ho.symm⟩
-  | .V_Sub hv hl _ _ _ =>
+  | .V_Sub hv hl _ _ _ _ _ _ =>
     have ho := hl.obs_of_flexible hf
     obtain ⟨x, b, rfl, hx, hb⟩ := hv.flexible ((Ty.obsFlexible_iff_of_observationType ho).mpr hf) ht
     exact ⟨x, b, rfl, hx, hb.trans ho⟩
@@ -103,8 +103,8 @@ mutual
     | .V_Checked _ _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => cases ht; trivial
     | .V_AtError hs => cases ht; exact hs.error_observation_declared
     | .V_Normal hv => exact hv.observation_declared ht
-    | .V_Sub hv _ _ _ _ => exact hv.observation_declared ht
-    | .V_Refine hv _ _ _ _ _ _ _ => exact hv.observation_declared ht
+    | .V_Sub hv _ _ _ _ _ _ _ => exact hv.observation_declared ht
+    | .V_Refine hv _ _ _ _ _ _ _ _ _ _ => exact hv.observation_declared ht
   theorem HasTypeVsQ.observation_declared {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) : declaredSlots P C Γ (Val.toTermSlots vs) := by
     match h with
@@ -147,8 +147,8 @@ mutual
     | .V_Checked _ _ _ _ _ | .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => cases ht; trivial
     | .V_AtError (detail := d) _ => cases ht; exact ⟨d.publicTree.toTerm_varsIn _, trivial⟩
     | .V_Normal hv => exact hv.observation_references ht
-    | .V_Sub hv _ _ _ _ => exact hv.observation_references ht
-    | .V_Refine hv _ _ _ _ _ _ _ => exact hv.observation_references ht
+    | .V_Sub hv _ _ _ _ _ _ _ => exact hv.observation_references ht
+    | .V_Refine hv _ _ _ _ _ _ _ _ _ _ => exact hv.observation_references ht
   theorem HasTypeVsQ.observation_references {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) : varsInSlots Γ.Readable (Val.toTermSlots vs) := by
     match h with
@@ -207,8 +207,8 @@ theorem HasTypeVQ.observation {P B store Q C Γ Φ v a sort}
     rw [hs.errorType_eq] at hi
     exact ⟨_, rfl, ⟨(Detail.publicTree _).toTerm_varsIn _, trivial⟩, (Option.some.inj hi).symm⟩
   | .V_Normal hv => exact hv.observation ((Ty.hasSort_norm _ _).mp hi)
-  | .V_Sub hv hl _ _ _ => exact hv.observation (hl.hasSort_source hi)
-  | .V_Refine hv _ _ _ _ _ _ _ => exact hv.observation hi
+  | .V_Sub hv hl _ _ _ _ _ _ => exact hv.observation (hl.hasSort_source hi)
+  | .V_Refine hv _ _ _ _ _ _ _ _ _ _ => exact hv.observation hi
 
 /-- 型付きの値の観測は、値の型に合う（data の核のときは与えた `HasData` を用いる）。 -/
 theorem HasTypeVQ.slotFits_of {P B store Q C Γ Φ v a}
@@ -260,10 +260,10 @@ mutual
       cases ht
       exact hs.error_data
     | .V_Normal hv => exact hv.data_observation (by simpa only [Ty.norm_idem] using hd) ht
-    | .V_Sub hv hl _ _ _ =>
+    | .V_Sub hv hl _ _ _ _ _ _ =>
       obtain ⟨us, hu, hs⟩ := hl.dataCore_source hd
       exact .widen (hv.data_observation hu ht) (DataObservationLe.of_args hs)
-    | .V_Refine hv _ _ _ _ _ _ _ => exact hv.data_observation (by simpa only [Ty.refined_norm_core] using hd) ht
+    | .V_Refine hv _ _ _ _ _ _ _ _ _ _ => exact hv.data_observation (by simpa only [Ty.refined_norm_core] using hd) ht
 
   /-- 構成子の値の各欄の観測は、宣言の欄の型（型引数を代入したもの）に合う。 -/
   theorem HasTypeVsQ.slotsFit {P B store Q C Γ Φ vs bs}
@@ -407,7 +407,7 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
   | .V_AtError hs => rw [hs.errorType_eq]; intro p hp; cases hp
   | .V_Normal hv =>
     simpa only [Ty.assume_norm] using hv.assume
-  | .V_Sub hv hl _ _ _ =>
+  | .V_Sub hv hl _ _ _ _ _ _ =>
     intro p hp
     apply ((hl.assume_nil p hp).bindS (fun i => match i with
       | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j))
@@ -420,13 +420,13 @@ theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
       change Entails [] .empty _ _ (s.lift.open _)
       rw [Pred.open_lift]
       exact .hyp hs
-  | .V_Refine hv hsort ht _ _ he hda hdp =>
+  | .V_Refine hv hsort ht _ _ he hda hdp _ _ _ =>
     intro p hp
     rw [Ty.assume_refined hsort.ordinary] at hp
     rcases List.mem_append.mp hp with hp | hp
     · exact hv.assume p hp
     · simp only [ht, Option.getD_some]
-      apply Entails.conjuncts he
+      apply Entails.conjuncts he.stripScope_nil
       rw [Pred.open, Pred.conjuncts_bind]
       exact List.mem_map.mpr ⟨p, hp, rfl⟩
 
@@ -449,7 +449,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
   | .V_AtError hs => rw [hs.errorType_eq]; intro p hp; cases hp
   | .V_Normal hv =>
     simpa only [Ty.assume_norm] using hv.assume_optional
-  | .V_Sub hv hl _ _ _ =>
+  | .V_Sub hv hl _ _ _ _ _ _ =>
     intro p hp
     apply ((hl.assume_nil p hp).bindS (fun i => match i with
       | 0 => v.toTerm? | j+1 => some (.var j)) (hv.openSorted (fun t ht => ht) (fun _ => rfl))).cut
@@ -463,13 +463,13 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
       change Entails [] .empty _ _ (predBind (fun i => some (.var i)) s)
       rw [predBind_id]
       exact .hyp hs
-  | .V_Refine hv hsort ht _ _ he hda hdp =>
+  | .V_Refine hv hsort ht _ _ he hda hdp _ _ _ =>
     intro p hp
     rw [Ty.assume_refined hsort.ordinary] at hp
     rcases List.mem_append.mp hp with hp | hp
     · exact hv.assume_optional p hp
     · simp only [ht, Pred.openOptional_some]
-      apply Entails.conjuncts he
+      apply Entails.conjuncts he.stripScope_nil
       rw [Pred.open, Pred.conjuncts_bind]
       exact List.mem_map.mpr ⟨p, hp, rfl⟩
 

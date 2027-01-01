@@ -71,10 +71,13 @@ mutual
     | .V_Con h0 h1 h2 h3 h4 h5 => exact .V_Con h0 h1 (h2.sameTypes (erased_types P)) h3 (h4.in_erased_program) (h5.sameTypes (erased_types P))
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.in_erased_program) h1 h2 (h3.sameTypes (erased_types P))
-    | .V_Sub h0 h1 h2 h3 h4 => exact .V_Sub₀ (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
+    | .V_Sub h0 h1 h2 h3 h4 hvs hdc htv =>
+      exact .V_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 (h4.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc htv
     | .V_Normal h0 => exact .V_Normal (h0.in_erased_program)
-    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 =>
-      exact .V_Refine₀ (h0.in_erased_program) h1 h2 h3 h4 h5 (h6.sameTypes (erased_types P)) (h7.sameTypes (erased_types P))
+    | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 hvs hdc htv =>
+      exact .V_Refine (h0.in_erased_program) h1 h2 h3 h4 h5 (h6.sameTypes (erased_types P)) (h7.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc htv
   theorem HasTypeVsQ.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ vs as} (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
       HasTypeVsQ (eraseProgram P) B Ψ Q C Γ Φ vs as := by
     match typed with
@@ -115,7 +118,9 @@ mutual
       exact .C_External h0 (h1.sameTypes (erased_types P)) (h2.sameTypes (erased_types P)) (h3.in_erased_program)
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.in_erased_program)
-    | .C_Sub h0 h1 h2 h3 h4 h5 => exact .C_Sub₀ (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 h4 (h5.sameTypes (erased_types P))
+    | .C_Sub h0 h1 h2 h3 h4 h5 hvs hdc htv =>
+      exact .C_Sub (h0.in_erased_program) (h1.sameTypes (erased_types P)) h2 h3 h4 (h5.sameTypes (erased_types P))
+        (fun x hx => (hvs x hx).in_erased_program) hdc htv
     | .C_Eff h0 h1 => exact .C_Eff (h0.in_erased_program) h1
   theorem HasTypeTelArgsQ.in_erased_program {P : Program} {B : Builtins} {Ψ Q C Γ Φ ws t a e} (typed : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t a e) :
       HasTypeTelArgsQ (eraseProgram P) B Ψ Q C Γ Φ ws t a e := by
@@ -129,10 +134,10 @@ mutual
     | .param h0 => exact .param (h0.in_erased_program)
   theorem CaptureOk.in_erased_program {P : Program} {B : Builtins} {Ψ R Γ Φ cap} (typed : CaptureOk P B Ψ R Γ Φ cap) : CaptureOk (eraseProgram P) B Ψ R Γ Φ cap := by
     match typed with
-    | .mk h0 h1 h2 h3 h4 h5 h6 h7 =>
+    | .mk h0 h1 h2 h3 h4 h5 h6 h7 hvs hdc htv =>
       exact .mk h0 h1 h2 (fun i a hi => ⟨(h3 i a hi).1, Ty.CaptureDeclared.sameTypes (h3 i a hi).2 (erased_types P)⟩)
         (fun p hp => ⟨(h4 p hp).1, (h4 p hp).2.1, (h4 p hp).2.2.sameTypes (erased_types P)⟩) h5
-        (fun i a hi => (h6 i a hi).in_erased_program) h7
+        (fun i a hi => (h6 i a hi).in_erased_program) h7 (fun x hx => (hvs x hx).in_erased_program) hdc htv
   theorem DependentClosureTy.in_erased_program {P : Program} {B : Builtins} {Ψ body t} (typed : DependentClosureTy P B Ψ body t) :
       DependentClosureTy (eraseProgram P) B Ψ body t := by
     match typed with

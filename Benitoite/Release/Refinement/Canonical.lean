@@ -22,10 +22,10 @@ theorem HasTypeVQ.inv_list {P B Ψ Q C Γ Φ v T vs}
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨c, hc, hbc⟩ := hl.listCore hb
     exact ⟨a, hs, c, hc, .trans hab hbc⟩
-  | .V_Sub h hl _ _ _ =>
+  | .V_Sub h hl _ _ _ _ _ _ =>
     obtain ⟨a, hs, b, hb, hab⟩ := h.inv_list hv
     obtain ⟨c, hc, hbc⟩ := hl.listCore hb
-    exact ⟨a, hs, c, hc, .trans hab hbc⟩
+    exact ⟨a, hs, c, hc, .trans hab hbc.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨a, hs, b, hb, hab⟩ := h.inv_list hv
     exact ⟨a, hs, b, hb, hab⟩
@@ -49,10 +49,10 @@ theorem HasTypeVQ.inv_closure {P B Ψ Q C Γ Φ v T runtime body}
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, huw⟩ := hl.fnCore hu
     exact ⟨t, w, ha, hr, hb, hw, htu.trans huw⟩
-  | .V_Sub h hl _ _ _ =>
+  | .V_Sub h hl _ _ _ _ _ _ =>
     obtain ⟨t, u, ha, hr, hb, hu, htu⟩ := h.inv_closure hv
     obtain ⟨w, hw, huw⟩ := hl.fnCore hu
-    exact ⟨t, w, ha, hr, hb, hw, htu.trans huw⟩
+    exact ⟨t, w, ha, hr, hb, hw, htu.trans huw.stripScope_nil⟩
   | .V_Refine h .. =>
     obtain ⟨t, u, ha, hr, hb, hu, htu⟩ := h.inv_closure hv
     exact ⟨t, u, ha, hr, hb, hu, htu⟩
@@ -76,7 +76,7 @@ private theorem canonical_ref_aux {P B Ψ Q C Γ Φ v T a}
     obtain ⟨b, hb, he⟩ := hl.refCore_right ha
     obtain ⟨l, c, hv, hc, hcb⟩ := canonical_ref_aux h hΓ hb
     exact ⟨l, c, hv, hc, hcb.trans he⟩
-  | .V_Sub h hl _ _ _ =>
+  | .V_Sub h hl _ _ _ _ _ _ =>
     obtain ⟨b, hb, he⟩ := hl.refCore_right ha
     obtain ⟨l, c, hv, hc, hcb⟩ := canonical_ref_aux h hΓ hb
     exact ⟨l, c, hv, hc, hcb.trans he⟩

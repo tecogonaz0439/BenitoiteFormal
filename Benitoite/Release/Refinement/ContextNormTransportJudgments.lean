@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.ContextNormTransportMaps
+import Benitoite.Release.Refinement.CoreScopeNarrow
 
 /-! # 正規化した束縛型からの型付けの移送
 
@@ -56,15 +57,23 @@ mutual
         ⟨by simpa only [hm.length] using ha.wf, hm.sorted ha.sorted, ha.declared.context hm.declaration⟩
     | .V_Super hv hc hmemb hd => exact .V_Super (context_value hv hA hstore hm hf) hc hmemb (hd.context hm.declaration)
     | .V_Normal hv => exact .V_Normal (context_value hv hA hstore hm hf)
-    | .V_Sub hv hl hw hs hd =>
-      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf) (ScopeLe.refl _)
-      change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
+    | .V_Sub (vs := vs) hv hl hw hs hd hvs hdc htv =>
+      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
+        (B := Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ)) (Ctx.scope_narrow_le vs)
+      change Ty.LeQ P [] _ Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
-      exact .V_Sub₀ (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
-    | .V_Refine hv hi ht hs hw he hda hdp =>
-      refine .V_Refine₀ (context_value hv hA hstore hm hf) hi ht ?_ (by simpa only [hm.length] using hw) ?_ (hda.context hm.declaration) ?_
+      obtain ⟨j1, j2, j3⟩ := VClaims.justified_vclaimsFrom hm.lookup
+        (fun x hx => context_value (hvs x hx) hA hstore hm hf) hdc htv
+      exact .V_Sub (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs)
+        (hd.context hm.declaration) j1 j2 j3
+    | .V_Refine (vs := vs) hv hi ht hs hw he hda hdp hvs hdc htv =>
+      obtain ⟨j1, j2, j3⟩ := VClaims.justified_vclaimsFrom hm.lookup
+        (fun x hx => context_value (hvs x hx) hA hstore hm hf) hdc htv
+      refine .V_Refine (context_value hv hA hstore hm hf) hi ht ?_ (by simpa only [hm.length] using hw) ?_
+        (hda.context hm.declaration) ?_ j1 j2 j3
       · simpa only [upValues_id, predBind_id] using Pred.sorted_bind hs (fun i => some (.var i)) (fun _ h => h) id hm.termImages hm.references
-      · simpa only [SubstEnv.valuesOnly, predBind_id] using (hm.transport hf).entails he
+      · have he' := ((hm.transport hf).entails_closed he).mono_scopeLe (Ctx.scope_narrow_le (P := P) (Δ := Δ) vs)
+        simpa only [SubstEnv.valuesOnly, predBind_id] using he'
       · simpa only [Option.map_some, Ty.rawSubstV_id, upValues_id, predBind_id] using hdp.bind hm.declaration
   private theorem context_values {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
@@ -140,11 +149,15 @@ mutual
     | .C_IssuePathBases b sg hb hk ho hp hr he => exact .C_IssuePathBases b sg hb hk ho hp hr he
     | .C_CheckAt hc => exact .C_CheckAt (context_at_call hc hA hstore hm hf)
     | .C_Normal hb => exact .C_Normal (context_comp hb hA hstore hm hf)
-    | .C_Sub ht hl hc hw hs hd =>
-      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf) (ScopeLe.refl _)
-      change Ty.LeQ P [] .empty Δ Ξ (renameTy id _) (renameTy id _) at hl'
+    | .C_Sub (vs := vs) ht hl hc hw hs hd hvs hdc htv =>
+      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
+        (B := Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ)) (Ctx.scope_narrow_le vs)
+      change Ty.LeQ P [] _ Δ Ξ (renameTy id _) (renameTy id _) at hl'
       simp only [renameTy_id] at hl'
-      exact .C_Sub₀ (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
+      obtain ⟨j1, j2, j3⟩ := VClaims.justified_vclaimsFrom hm.lookup
+        (fun x hx => context_value (hvs x hx) hA hstore hm hf) hdc htv
+      exact .C_Sub (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs)
+        (hd.context hm.declaration) j1 j2 j3
     | .C_Eff ht hc => exact .C_Eff (context_comp ht hA hstore hm hf) hc
     | .C_Let (a := x) ht hb hd =>
       refine .C_Let (context_comp ht hA hstore hm hf) ?_ (hd.context hm.declaration)

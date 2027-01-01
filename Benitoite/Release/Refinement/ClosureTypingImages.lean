@@ -224,7 +224,7 @@ theorem HasTypeCQ.builderBody_image {P B Ψ Q C Γ Φ} {R : Option Ty} {body : C
       | some c =>
         cases hh
         exact .bound (by simp [imageLocal,hx,imageKind])
-  exact hb.subst hA hw (by intro i; cases i <;> trivial) hs hf LocalRef.bound hl
+  exact hb.subst hA hw (by intro i; cases i <;> trivial) hs (fun p hp => Ctx.Derives.of_entails (hf p hp)) LocalRef.bound hl
 
 /-- 閉じる像は正規化を区別しない: 像の L で CaptureLocals を作り直せる。 -/
 theorem substKind_image (ν : Nat → Val) (b : BuilderKind) : substKind ν (imageKind b) = substKind ν b := by

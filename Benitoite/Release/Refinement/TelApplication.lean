@@ -37,7 +37,7 @@ theorem TelLe.open_done {P B Ψ Q C Γ Φ name a b r s e f v}
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
     simpa only [Pred.openValue_lift] using
-      (Entails.hyp (List.mem_append_right Γ.facts hq)))
+      (Ctx.Derives.hyp (List.mem_append_right Γ.facts hq)))
   cases tail with
   | done result effect =>
     exact ⟨HasTypeTelArgsQ.one hr hΓ va, HasTypeTelArgsQ.one hs hΓ hv,
@@ -53,7 +53,7 @@ theorem TelLe.open_tail {P B Ψ Q C Γ Φ b t u v}
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
     simpa only [Pred.openValue_lift] using
-      (Entails.hyp (List.mem_append_right Γ.facts hq)))
+      (Ctx.Derives.hyp (List.mem_append_right Γ.facts hq)))
   simpa only [Tel.argumentsEnv,valEnv_openValue] using
     tail.bind (valEnv (openValue v)) transport (B := .empty) (ScopeLe.empty _)
 
@@ -122,7 +122,7 @@ theorem TelClosure.apply {P B Ψ Q C Γ Φ t u ws a e}
         have transport := (SubstOk.openValue (R := none) hv hy hΓ).transport (by
           intro p hp
           obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
-          simpa only [Pred.openValue_lift] using Entails.hyp (List.mem_append_right Γ.facts hq))
+          simpa only [Pred.openValue_lift] using Ctx.Derives.hyp (List.mem_append_right Γ.facts hq))
         have h' := tail.bind (valEnv (openValue v)) transport (ScopeLe.refl _)
         rw [valEnv_openValue] at h'
         obtain ⟨b,f,hb,le,cov⟩ := ih ht' h' rest

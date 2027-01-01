@@ -13,13 +13,13 @@ theorem HasTypeVQ.ordinary {P B Ψ Q C Γ Φ v a} (h : HasTypeVQ P B Ψ Q C Γ �
   match h with
   | .V_Var _ ho => exact ho
   | .V_Const _ => cases ‹Const› <;> simp [Const.type, Ordinary, Ty.core]
-  | .V_Sub hv hle _ _ _ =>
+  | .V_Sub hv hle _ _ _ _ _ _ =>
     have hord := HasTypeVQ.ordinary hv
     exact (Ty.LeQ.notContCore hle).mp hord
   | .V_Normal hv =>
     have hord := HasTypeVQ.ordinary hv
     exact (Ty.notContCore_norm _).mpr hord
-  | .V_Refine hv _ _ _ _ _ _ _ =>
+  | .V_Refine hv _ _ _ _ _ _ _ _ _ _ =>
     have hord := HasTypeVQ.ordinary hv
     intro b t e hcore
     exact hord b t e (by simpa [Ty.core] using hcore)

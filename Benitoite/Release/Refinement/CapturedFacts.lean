@@ -25,8 +25,8 @@ theorem CaptureOk.addEntailed {P B Ψ R Γ Φ cap p}
     (hf : Entails [] .empty [] [] (predBind (valEnv cap.env).values p)) :
     CaptureOk P B Ψ R Γ (p :: Φ) cap := by
   cases hc with
-  | mk hw hn hh hs hΦ hg hi hfact =>
-    refine .mk hw hn hh hs ?_ hg hi ?_
+  | mk hw hn hh hs hΦ hg hi hfact hcvs hcdc hctv =>
+    refine .mk hw hn hh hs ?_ hg hi ?_ hcvs hcdc hctv
     · intro q hq
       rcases List.mem_cons.mp hq with rfl | hq
       · exact ⟨hp.wf,hp.sorted,hp.declared⟩
@@ -35,7 +35,7 @@ theorem CaptureOk.addEntailed {P B Ψ R Γ Φ cap p}
       rcases List.mem_append.mp hq with hq | hq
       · exact hfact q (List.mem_append_left _ hq)
       · rcases List.mem_cons.mp hq with rfl | hq
-        · exact hf
+        · exact Entails.ofEmpty hf
         · exact hfact q (List.mem_append_right _ hq)
 
 theorem CaptureOk.addEvaluated {P B Ψ R Γ Φ cap p}
@@ -65,7 +65,7 @@ theorem CaptureOk.close_entails {P B Ψ R Γ Φ cap p}
   apply (hp.bindS (valEnv cap.env).values hc.transport.values.sortPreserving).cut
   intro q hq
   obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hq
-  exact hc.conditions r hr
+  exact (hc.conditions r hr).toEntails
 
 /-- 一引数の逐次具体化を、捕捉環境の実際の延長と一致させる。 -/
 theorem HasTypeTelArgsQ.captured_one {P B Ψ Γ Φ cap n x a e v}

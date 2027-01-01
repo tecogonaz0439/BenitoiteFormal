@@ -82,10 +82,10 @@ theorem handle_inv {P B Ψ Q C Γ Φ Rs code m h a e L}
     rcases handle_inv hh hcode with ⟨t, εm, ε, h1, h2, h3, h4, h5⟩ | ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6⟩
     · exact .inl ⟨t, εm, ε, h1, h2, h3, h4, .trans h5 (.convert (Ty.norm_idem _).symm)⟩
     · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, .trans h6 (.convert (Ty.norm_idem _).symm)⟩
-  | .C_Sub hh hle hcov _ _ _ =>
+  | .C_Sub hh hle hcov _ _ _ _ _ _ =>
     rcases handle_inv hh hcode with ⟨t, εm, ε, h1, h2, h3, h4, h5⟩ | ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6⟩
-    · exact .inl ⟨t, εm, ε, h1, h2, h3, hcov.trans h4, .trans h5 hle⟩
-    · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, hcov.trans h5, .trans h6 hle⟩
+    · exact .inl ⟨t, εm, ε, h1, h2, h3, hcov.trans h4, .trans h5 hle.stripScope_nil⟩
+    · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, hcov.trans h5, .trans h6 hle.stripScope_nil⟩
   | .C_Eff hh hcov =>
     rcases handle_inv hh hcode with ⟨t, εm, ε, h1, h2, h3, h4, h5⟩ | ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6⟩
     · exact .inl ⟨t, εm, ε, h1, h2, h3, hcov.trans h4, h5⟩
@@ -148,9 +148,9 @@ private theorem let_inv {P B Ψ Q C Γ Φ Rs code m n a e L}
   | .C_Normal hh =>
     obtain ⟨a0, b, ε, h1, h2, h3, h4, h5, h6⟩ := let_inv hh hcode
     exact ⟨a0, b, ε, h1, h2, h3, h4, h5, .trans h6 (.convert (Ty.norm_idem _).symm)⟩
-  | .C_Sub hh hle hcov _ _ _ =>
+  | .C_Sub hh hle hcov _ _ _ _ _ _ =>
     obtain ⟨a0, b, ε, h1, h2, h3, h4, h5, h6⟩ := let_inv hh hcode
-    exact ⟨a0, b, ε, h1, h2, h3, h4, hcov.trans h5, .trans h6 hle⟩
+    exact ⟨a0, b, ε, h1, h2, h3, h4, hcov.trans h5, .trans h6 hle.stripScope_nil⟩
   | .C_Eff hh hcov =>
     obtain ⟨a0, b, ε, h1, h2, h3, h4, h5, h6⟩ := let_inv hh hcode
     exact ⟨a0, b, ε, h1, h2, h3, h4, hcov.trans h5, h6⟩
