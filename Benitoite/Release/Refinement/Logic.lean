@@ -204,7 +204,8 @@ theorem Entails.mono_scope {L A₁ A₂ S Ξ p} (h : Entails L A₁ S Ξ p)
   | fieldAtom atom _ _ ih₁ ih₂ => exact .fieldAtom atom ih₁ ih₂
   | checkedAt ν hs hl hc _ ih => exact .checkedAt ν hs (hl.mono ha hr ht) hc ih
 
-/-- 空の表の導出は、範囲を外しても導出である（空の表では証明書の検査が範囲に依らないので、検査の範囲を空にする）。 -/
+/-- 空の表の導出は、範囲を外しても導出である（空の表では証明書の検査が範囲に依らないので、検査の範囲を空にする）。
+表が空のときの読みである。表を空でなくするときに、これを使う例と一緒に見直す。 -/
 theorem Entails.stripScope_nil {A S Ξ p} (h : Entails [] A S Ξ p) : Entails [] .empty S Ξ p := by
   induction h with
   | hyp h => exact .hyp h

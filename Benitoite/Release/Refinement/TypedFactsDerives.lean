@@ -3,8 +3,8 @@ import Benitoite.Release.Refinement.CoreScopeCollect
 
 /-! # 値の型の事実を、正当化した主張の列を足した範囲で導く
 
-`HasTypeVQ.assume` は、値の型の事実を空の範囲で導く（部分型と篩の枝で範囲を外す）。ここでは、同じ事実を
-`Ctx.Derives`（正当化した主張の列を足した範囲の導出）で導く。部分型の枝では、部分型の導出が返す自己の主張の型の列
+`HasTypeVQ.assume` と `HasTypeVQ.assume_optional` は、値の型の事実を `Ctx.Derives`（正当化した主張の列を足した
+範囲の導出）で導く。部分型の枝は、両方とも `HasTypeVQ.sub_derives_at` で扱う。部分型の導出が返す自己の主張の型の列
 `cs` を、値の項に具体化した主張として積む。
 -/
 
@@ -78,16 +78,16 @@ def VClaim.selfClaims (t : Term) (a : Ty) (cs : List Ty) : List VClaim :=
   ⟨t, a, a⟩ :: cs.map (fun c => ⟨t, a, c⟩)
 
 /-- 部分型の規則の事実: 元の型 `a₀` の事実（`hrec`）と部分型の導出の主張の列から、上の型 `a` の事実を、自己の主張を
-積んだ列の範囲で導く。 -/
-theorem HasTypeVQ.sub_derives {P B store Q C Γ Φ v a₀ a} {vs : List VClaim}
+積んだ列の範囲で導く。自己は項の候補 `o` に開く（`o` は値の項があればそれと等しい）。 -/
+theorem HasTypeVQ.sub_derives_at {P B store Q C Γ Φ v a₀ a} {vs : List VClaim} (o : Option Term)
+    (ho : ∀ t, v.toTerm? = some t → o = some t) (hg : o.getD (.integer 0) = v.toTerm?.getD (.integer 0))
     (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a₀ a)
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs)
-    (hrec : ∀ r ∈ a₀.assume, Ctx.Derives P B store Q C Γ Φ (r.open (v.toTerm?.getD (.integer 0)))) :
-    ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.open (v.toTerm?.getD (.integer 0))) := by
+    (hrec : ∀ r ∈ a₀.assume, Ctx.Derives P B store Q C Γ Φ (r.openOptional o)) :
+    ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.openOptional o) := by
   intro p hp
   obtain ⟨cs, hcs, hq⟩ := hl.assume
-  obtain ⟨ws, hws, hwe⟩ := Ctx.Derives.collect (f := fun r => r.open (v.toTerm?.getD (.integer 0)))
-    hrec
+  obtain ⟨ws, hws, hwe⟩ := Ctx.Derives.collect (f := fun r => r.openOptional o) hrec
   let selfs : List VClaim := match v.toTerm? with
     | some t => VClaim.selfClaims t a₀ cs
     | none => []
@@ -131,10 +131,10 @@ theorem HasTypeVQ.sub_derives {P B store Q C Γ Φ v a₀ a} {vs : List VClaim}
     · exact .inr ⟨c, hc, rfl⟩
   refine ⟨selfs ++ (vs ++ ws), hjust, ?_⟩
   let ν : ObservationEnv := fun i => match i with
-    | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j)
-  have hb := (hq p hp).bindSorted ν (hv.openSorted (ν := ν) (fun t ht => by simp [ν, ht]) (fun _ => rfl))
+    | 0 => o | j+1 => some (.var j)
+  have hb := (hq p hp).bindSorted ν (hv.openSorted (ν := ν) ho (fun _ => rfl))
   have hb' := hb.mono_scopeLe (Ctx.scope_extend_withSelf_bind_le (P := P) (Γ := Γ) (vs := vs) (ν := ν)
-    rfl (fun _ => rfl) hself
+    hg (fun _ => rfl) hself
     (fun x hx => List.mem_append_right _ (List.mem_append_left _ hx)))
   apply hb'.cut
   intro q hq'
@@ -143,9 +143,21 @@ theorem HasTypeVQ.sub_derives {P B store Q C Γ Φ v a₀ a} {vs : List VClaim}
   · exact (hwe r hr).mono_scopeLe
       (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ (List.mem_append_right _ hz)).closedPart
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-    change Entails [] _ _ _ (s.lift.open _)
-    rw [Pred.open_lift]
+    change Entails [] _ _ _ (s.lift.openOptional _)
+    simp only [Pred.openOptional, Pred.lift, predBind_comp]
+    change Entails [] _ _ _ (predBind (fun i => some (.var i)) s)
+    rw [predBind_id]
     exact .hyp hs
+
+/-- `HasTypeVQ.sub_derives_at` を、自己を値の項（無ければ既定の項）に開いて読む。 -/
+theorem HasTypeVQ.sub_derives {P B store Q C Γ Φ v a₀ a} {vs : List VClaim}
+    (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a₀ a)
+    (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs)
+    (hrec : ∀ r ∈ a₀.assume, Ctx.Derives P B store Q C Γ Φ (r.open (v.toTerm?.getD (.integer 0)))) :
+    ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.open (v.toTerm?.getD (.integer 0))) := by
+  simpa only [Pred.openOptional_some] using
+    hv.sub_derives_at (some (v.toTerm?.getD (.integer 0))) (fun t ht => by simp [ht]) rfl hl hvs hsub
+      (by simpa only [Pred.openOptional_some] using hrec)
 
 /-- 値の型の事実を、正当化した主張の列を足した範囲で導く。 -/
 theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
@@ -187,70 +199,7 @@ theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.openOptional v.toTerm?) := by
   match h with
   | .V_Sub (a := a₀) (vs := vs) hv hl _ _ _ hvs hsub =>
-    intro p hp
-    obtain ⟨cs, hcs, hq⟩ := hl.assume
-    obtain ⟨ws, hws, hwe⟩ := Ctx.Derives.collect (f := fun r => r.openOptional v.toTerm?)
-      (fun r hr => hv.assume_optional r hr)
-    let selfs : List VClaim := match v.toTerm? with
-      | some t => VClaim.selfClaims t a₀ cs
-      | none => []
-    have hsubvw : VClaims.SubOk P Γ Φ (vs ++ ws) := hws.2.append hsub
-    have hjust : VClaims.Justified P B C Γ Φ (selfs ++ (vs ++ ws)) := by
-      refine ⟨fun x hx => ?_, ?_⟩
-      · rcases List.mem_append.mp hx with hx | hx
-        · simp only [selfs] at hx
-          split at hx
-          · rename_i t ht
-            simp only [VClaim.selfClaims, List.mem_cons, List.mem_map] at hx
-            rcases hx with rfl | ⟨c, _, rfl⟩ <;> exact hv.toObsTyped ht
-          · cases hx
-        · rcases List.mem_append.mp hx with hx | hx
-          · exact hvs x hx
-          · exact hws.1 x hx
-      · refine hsubvw.prepend fun x hx => ?_
-        simp only [selfs] at hx
-        split at hx
-        · simp only [VClaim.selfClaims, List.mem_cons, List.mem_map] at hx
-          rcases hx with rfl | ⟨c, hc, rfl⟩
-          · exact .refl
-          · exact (hcs c hc).mono_scope (Ctx.scope_mono_claims fun _ hz => List.mem_append_left _ hz)
-        · cases hx
-    have hself : ∀ c ∈ a₀ :: cs, c.claimable = true →
-        (v.toTerm?.getD (.integer 0), c) ∈ VClaim.claims (selfs ++ (vs ++ ws)) := by
-      intro c hc hcl
-      have hsort : ∃ s, a₀.sort? = some s := by
-        simp only [Ty.claimable, Bool.and_eq_true, Option.isSome_iff_exists] at hcl
-        obtain ⟨s, hs⟩ := hcl.2
-        rcases List.mem_cons.mp hc with rfl | hc
-        · exact ⟨s, hs⟩
-        · exact ⟨s, (hcs c hc).sort_source hs⟩
-      obtain ⟨s, hs⟩ := hsort
-      obtain ⟨t, ht, _⟩ := hv.observation (sort := s) hs
-      simp only [selfs, ht, Option.getD_some, VClaim.claims, List.map_append, List.mem_append]
-      left
-      simp only [VClaim.selfClaims, List.map_cons, List.map_map, List.mem_cons, List.mem_map, Function.comp_def]
-      rcases List.mem_cons.mp hc with rfl | hc
-      · exact .inl rfl
-      · exact .inr ⟨c, hc, rfl⟩
-    refine ⟨selfs ++ (vs ++ ws), hjust, ?_⟩
-    let ν : ObservationEnv := fun i => match i with
-      | 0 => v.toTerm? | j+1 => some (.var j)
-    have hb := (hq p hp).bindSorted ν (hv.openSorted (ν := ν) (fun t ht => ht) (fun _ => rfl))
-    have hb' := hb.mono_scopeLe (Ctx.scope_extend_withSelf_bind_le (P := P) (Γ := Γ) (vs := vs) (ν := ν)
-      rfl (fun _ => rfl) hself
-      (fun x hx => List.mem_append_right _ (List.mem_append_left _ hx)))
-    apply hb'.cut
-    intro q hq'
-    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq'
-    rcases List.mem_append.mp hr with hr | hr
-    · exact (hwe r hr).mono_scopeLe
-        (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ (List.mem_append_right _ hz)).closedPart
-    · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-      change Entails [] _ _ _ (s.lift.openOptional _)
-      simp only [Pred.openOptional, Pred.lift, predBind_comp]
-      change Entails [] _ _ _ (predBind (fun i => some (.var i)) s)
-      rw [predBind_id]
-      exact .hyp hs
+    exact hv.sub_derives_at v.toTerm? (fun _ h => h) rfl hl hvs hsub hv.assume_optional
   | .V_Refine hv hsort ht _ _ he _ _ hvs hsub =>
     intro p hp
     rw [Ty.assume_refined hsort.ordinary] at hp

@@ -192,7 +192,7 @@ theorem StateTyR.reference_new {P B σ Eb A b ts es rs v k μ s l}
     StateTyR P B σ Eb A (.run (Closure.pure (.ret (.loc l))) k (μ.set l (.val v))) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have hg : v.Ground := hclosed.2.2.1
-  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
+  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.toSubstitutionAssumptions hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; exact hg; cases hw) hs
   obtain ⟨x,hx,hn,hv,rfl,rfl⟩ := hargs.reference_new (store_shape hA hs (Or.inl hk)) hk
   have hnone : Ψ l = none := by
@@ -226,7 +226,7 @@ theorem StateTyR.reference_get {P B σ Eb A b ts es rs l k μ s v}
     (hs : B.sig b = some s) (hk : s.kind = .refGet) (hl : μ l = some (.val v)) :
     StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
-  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
+  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.toSubstitutionAssumptions hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; trivial; cases hw) hs
   obtain ⟨x,hx,hn,hv,rfl,rfl⟩ := hargs.reference_get (store_shape hA hs (Or.inr (Or.inl hk))) hk
   obtain ⟨loc,b,hvl,hΨ,heq⟩ := hv.canonical_ref rfl
@@ -254,7 +254,7 @@ theorem StateTyR.reference_set {P B σ Eb A b ts es rs l v k μ s}
     StateTyR P B σ Eb A (.run (Closure.pure (.ret (.const .unit))) k (μ.set l (.val v))) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have hg : v.Ground := hclosed.2.2.2.1
-  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
+  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.toSubstitutionAssumptions hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; trivial
         rcases List.mem_cons.mp hw with rfl | hw; exact hg; cases hw) hs
   obtain ⟨x,hx,hn,hloc,hv,rfl,rfl⟩ :=
@@ -497,7 +497,7 @@ theorem StateTyE.reference_update {P B σ Eb b ts es rs l runtime body k μ s}
           (.app (.prim B.refSet (Ty.normTys ts) [] []) [.loc l,.var 0])))) k μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have hfg : (Val.closure runtime body).Ground := hclosed.2.2.2.1
-  obtain ⟨r,e',hargs,hle,hcov⟩ := hq.pure_primitive hA.values hsμ.wf
+  obtain ⟨r,e',hargs,hle,hcov⟩ := hq.pure_primitive hA.toSubstitutionAssumptions hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; trivial
         rcases List.mem_cons.mp hw with rfl | hw; exact hfg; cases hw) hs
   obtain ⟨x,hts,hx,hn,ho,hl,hf,rfl,rfl⟩ :=

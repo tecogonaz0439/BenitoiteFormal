@@ -218,7 +218,7 @@ theorem StateTyE.operation_under_guard_false
     (hxn : x.Normal) (hyn : y.Normal) : False := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,_⟩ := h
   obtain ⟨_,rfl⟩ := hk.guard_effect rfl
-  obtain ⟨r,f,hargs,hle,hcov⟩ := hq.pure_operation hA.values hs.wf hd
+  obtain ⟨r,f,hargs,hle,hcov⟩ := hq.pure_operation hA.toSubstitutionAssumptions hs.wf hd
   rw [mono_tel name x y eff hxn hyn] at hargs
   cases hargs with
   | param _ _ ht =>
@@ -305,7 +305,7 @@ theorem StateTyE.operation_one {P B σ Eb o name x y eff v cap cs k1 k2 k μ bod
   change x.norm = x at hxn
   change y.norm = y at hyn
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hclosed,hkc,hμ,hranges⟩ := h
-  obtain ⟨r,f,hargs,hle,hcov⟩ := hq.pure_operation hA.values hs.wf hd
+  obtain ⟨r,f,hargs,hle,hcov⟩ := hq.pure_operation hA.toSubstitutionAssumptions hs.wf hd
   have hsig := hq.pure_operation_signature hd
   rw [mono_tel name x y eff hxn hyn] at hsig
   have hy : Ty.Annotation P [] (Ctx.extend [] x) y :=

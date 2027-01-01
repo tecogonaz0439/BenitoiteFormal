@@ -15,6 +15,8 @@ mutual
     | fn {Γ Φ ns ms as bs a b e f} : MeaningLe P Γ Φ (.fn ns as a e) (.fn ms bs b f)
     | dependentFn {Γ Φ t u} : MeaningLe P Γ Φ (.dependentFn t) (.dependentFn u)
     | forget {Γ Φ a p} : MeaningLe P Γ Φ (.refined a p) a
+    -- `introduce`・`refine` は、範囲 `A` に条件を付けずに受ける。そう読めるのは表が空のときだけである
+    -- （空の表では証明書の検査が範囲に依らない）。表を空でなくするときは、`A` の正当化も運ぶ形に替える。
     | introduce {Γ Φ a p A} : Entails [] A (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ a) p →
         MeaningLe P Γ Φ a (.refined a p)
     | refine {Γ Φ a b p q A} : MeaningLe P Γ Φ a b →

@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.HandlerStore
+import Benitoite.Release.Refinement.WeakenDerivesJudgments
 
 /-! # 操作の宣言に対する引数と依存する結果の逆転 -/
 namespace Benitoite.Release.Refinement
@@ -310,7 +311,7 @@ private theorem app_resolve {P B Ψ Q C Γ Φ R code a e L f ws}
 termination_by structural h
 
 theorem ClosureTy.pure_operation {P B Ψ R a e o v od ts}
-    (hA : Builtins.ValueAssumptions P B) (hw : Ψ.WF)
+    (hA : Builtins.SubstitutionAssumptions P B) (hw : Ψ.WF)
     (h : ClosureTy P B Ψ [] R (Closure.pure (.app (.op o ts) [v])) a e)
     (hd : P.ops o = some od) :
     ∃ r f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v]
@@ -330,13 +331,13 @@ theorem ClosureTy.pure_operation {P B Ψ R a e o v od ts}
   cases code0 <;> try cases htag
   rw [app_resolve hbody rfl ρ] at hcode
   cases hcode
-  have hΦ : ∀ p ∈ Φ, Entails [] .empty [] [] p := by
+  have hΦ : ∀ p ∈ Φ, Ctx.Derives P B Ψ Qempty [] [] [] p := by
     cases hcap with
-    | mk _ _ _ _ hfw _ _ hf =>
+    | mk _ _ _ _ hfw _ _ hf hvs hdc =>
       intro p hp
       have hh := hf p (List.mem_append_right _ hp)
-      rw [Pred.bind_closed (hfw p hp).1] at hh; exact hh.stripScope_nil
-  have hb := hbody.weaken_conditions hA hw (Ξ := []) (by simpa [Ctx.facts] using hΦ)
+      rw [Pred.bind_closed (hfw p hp).1] at hh; exact ⟨_, ⟨hvs, hdc⟩, hh⟩
+  have hb := hbody.weaken_conditions_derives (Ξ := []) hA hw hΦ
   have han := operation_annotation hb rfl
   obtain ⟨r,f,hargs,hle,hcov⟩ := hb.operation_call hd
   have hae : Capture.empty.closeTy as = as.norm := Ty.subst_values_of_wf_zero han.wf _

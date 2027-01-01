@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.LazyStore
+import Benitoite.Release.Refinement.WeakenDerivesJudgments
 import Benitoite.Release.Refinement.RangeScopeBasic
 
 /-! # 明示遅延の実際の遷移に対する保存の代表 -/
@@ -77,7 +78,7 @@ theorem StateTyR.force_done_transition {P B σ Eb A b ts es rs l k μ s v}
     StateTyR P B σ Eb A (.run (Closure.pure (.ret v)) k μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have step := Step.E_ForceDone (P := P) (σ := σ) (k := k) (Closure.pure_primitive_view hclosed rfl) hs hk hl
-  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
+  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.toSubstitutionAssumptions hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; trivial; cases hw) hs
   obtain ⟨x,hx,hn,hv,rfl,rfl⟩ := hargs.force (hA.store_shape b s hs (by rw [hk]; decide)) hk
   obtain ⟨loc,y,hvl,hΨ,hxy⟩ := hv.canonical_lazy rfl
@@ -109,7 +110,7 @@ theorem StateTyR.force_thunk_transition {P B σ Eb A b ts es rs l k μ s m}
     StateTyR P B σ Eb A (.run m (.update l :: k) μ) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   have step := Step.E_Force (P := P) (σ := σ) (k := k) (Closure.pure_primitive_view hclosed rfl) hs hk hl
-  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.values hsμ.wf
+  obtain ⟨r,f,hargs,hle,_⟩ := hq.pure_primitive hA.toSubstitutionAssumptions hsμ.wf
     (by intro w hw; rcases List.mem_cons.mp hw with rfl | hw; trivial; cases hw) hs
   obtain ⟨x,hx,hn,hv,rfl,rfl⟩ := hargs.force (hA.store_shape b s hs (by rw [hk]; decide)) hk
   obtain ⟨loc,y,hvl,hΨ,hxy⟩ := hv.canonical_lazy rfl
@@ -244,7 +245,7 @@ private theorem value_closed_wf {P B Ψ Q C Γ Φ v a}
 termination_by structural h
 
 private theorem pure_ret {P B Ψ R v a e}
-    (hA : Builtins.ValueAssumptions P B) (hw : Ψ.WF)
+    (hA : Builtins.SubstitutionAssumptions P B) (hw : Ψ.WF)
     (h : ClosureTy P B Ψ [] R (Closure.pure (.ret v)) a e) :
     HasTypeV P B Ψ [] [] [] v a := by
   obtain ⟨cap,Γ,Φ,Rs,code0,as,es,L,ρ,hq,hcap,hbody,hL,hR,ha,he,hr⟩ := h.open_zero
@@ -254,13 +255,13 @@ private theorem pure_ret {P B Ψ R v a e}
     cases hcap with
     | mk _ hn _ _ _ _ _ _ => exact List.length_eq_zero_iff.mp hn.symm
   subst Γ
-  have hΦ : ∀ p ∈ Φ, Entails [] .empty [] [] p := by
+  have hΦ : ∀ p ∈ Φ, Ctx.Derives P B Ψ Qempty [] [] [] p := by
     cases hcap with
-    | mk _ _ _ _ hfw _ _ hf =>
+    | mk _ _ _ _ hfw _ _ hf hvs hdc =>
       intro p hp
       have hh := hf p (List.mem_append_right _ hp)
-      rw [Pred.bind_closed (hfw p hp).1] at hh; exact hh.stripScope_nil
-  have hb := hbody.weaken_conditions hA hw (Ξ := []) (by simpa [Ctx.facts] using hΦ)
+      rw [Pred.bind_closed (hfw p hp).1] at hh; exact ⟨_, ⟨hvs, hdc⟩, hh⟩
+  have hb := hbody.weaken_conditions_derives (Ξ := []) hA hw hΦ
   have hc0 : code0.resolveLocals ρ = .ret v := (Closure.mk.inj hq).2.symm
   have htag : (match code0 with | .ret _ => true | _ => false) = true := by
     cases code0 <;> exact congrArg (fun c => match c with | .ret _ => true | _ => false) hc0
@@ -391,7 +392,7 @@ theorem StateTyE.lazy_update_any_cell {P B σ Eb v l k μ}
     StateTyE P B σ Eb (.run (Closure.pure (.ret v)) k (μ.set l (.done v))) := by
   obtain ⟨Ψ,R,a,c,ε,e,hsμ,hq,he,hcont,had,hclosed,hkc,hμc,hranges⟩ := h
   obtain ⟨rfl,x,R',hl,hle,hx,hk⟩ := hcont.update_inv
-  have hv := pure_ret hA.values hsμ.wf hq
+  have hv := pure_ret hA.toSubstitutionAssumptions hsμ.wf hq
   have han := hq.annotation
   have ha : Ty.Annotation P [] [] a := ⟨han.wf.1,han.sorted.1,han.declared.1⟩
   have hn := closure_normal hq

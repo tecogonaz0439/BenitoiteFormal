@@ -178,7 +178,8 @@ theorem TypeArgsLe.mono_logic {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ
 end
 
 mutual
-/-- 空の表の導出は、範囲を空にしても導出である（空の表では証明書の検査が範囲に依らない。`Entails.stripScope_nil`）。 -/
+/-- 空の表の導出は、範囲を空にしても導出である（空の表では証明書の検査が範囲に依らない。`Entails.stripScope_nil`）。
+この組は、表が空のときの読みである。表を空でなくするときに、これを使う例と一緒に見直す。 -/
 theorem Ty.LeQ.stripScope_nil {P A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) : Ty.LeQ P [] .empty Γ Φ a b :=
   match h with
   | .refl => .refl
