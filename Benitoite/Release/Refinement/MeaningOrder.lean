@@ -15,10 +15,10 @@ mutual
     | fn {Γ Φ ns ms as bs a b e f} : MeaningLe P Γ Φ (.fn ns as a e) (.fn ms bs b f)
     | dependentFn {Γ Φ t u} : MeaningLe P Γ Φ (.dependentFn t) (.dependentFn u)
     | forget {Γ Φ a p} : MeaningLe P Γ Φ (.refined a p) a
-    | introduce {Γ Φ a p} : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ a) p →
+    | introduce {Γ Φ a p A} : Entails [] A (Ctx.sortTable (some a :: Γ)) (assumptions Γ Φ a) p →
         MeaningLe P Γ Φ a (.refined a p)
-    | refine {Γ Φ a b p q} : MeaningLe P Γ Φ a b →
-        Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q →
+    | refine {Γ Φ a b p q A} : MeaningLe P Γ Φ a b →
+        Entails [] A (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q →
         MeaningLe P Γ Φ (.refined a p) (.refined b q)
     | scoped {Γ Φ o k inner outer} : RangeIx.Covers outer inner →
         MeaningLe P Γ Φ (.scoped o k inner) (.scoped o k outer)
@@ -47,8 +47,8 @@ mutual
     | .fn_effect .. => exact .fn
     | .dependentFn .. => exact .dependentFn
     | .forget => exact .forget
-    | .introduce _ _ he => exact .introduce he.stripScope_nil
-    | .refine h _ _ _ he => exact .refine (of_le h) he.stripScope_nil
+    | .introduce _ _ he => exact .introduce he
+    | .refine h _ _ _ he => exact .refine (of_le h) he
     | .scoped h => exact .scoped h
     | .scoped_forget => exact .scoped_forget
     | .data h => exact .data (of_args h)
@@ -147,8 +147,8 @@ mutual
         (.refined (a.rawBind τ) (predBind (upValues τ.values) q))
       rw [he.values]
       cases p
-      · exact .refine hr (.hyp List.mem_cons_self)
-      · exact .refine hr (.hyp List.mem_cons_self)
+      · exact .refine (A := .empty) hr (.hyp List.mem_cons_self)
+      · exact .refine (A := .empty) hr (.hyp List.mem_cons_self)
       · exact False.elim (hb rfl)
     | data d as =>
       have hr := variance_meaning_args (P.varianceFor d as.length) as p h he

@@ -16,12 +16,12 @@ theorem single_io {P B Ψ b sg ts es rs ws a e k p σ u}
     (ranges : B.RangeAdmissible b sg rs)
     (signature : SignatureInstance P [] [] (Tel.instR rs sg.tel)
       (sg.tparams.map TParamDecl.kind) ts es)
-    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure.Scoped P B [] [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (arguments : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (ground : ∀ w ∈ ws, w.Ground) (had : ∀ w ∈ ws, w.Adequate σ) :
     ∃ a₀ e₀ r t,
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.ScopedLe P B [] [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧
       sg.shapeAt ws = .single k p ∧
       (∃ out obs, B.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws out obs) ∧
@@ -51,13 +51,13 @@ theorem request_io {P B Ψ b sg ts es rs ws a e p σ u A}
     (ranges : B.RangeAdmissible b sg rs)
     (signature : SignatureInstance P [] [] (Tel.instR rs sg.tel)
       (sg.tparams.map TParamDecl.kind) ts es)
-    (relation : TelClosure P [] .empty [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
+    (relation : TelClosure.Scoped P B [] [] [] (instantiatedTel (Tel.instR rs sg.tel) ts es) u)
     (arguments : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e)
     (ground : ∀ w ∈ ws, w.Ground) (had : ∀ w ∈ ws, w.Adequate σ)
     (content : ∀ o, sg.params[p]? = some (.opaque o (.rvar 0)) → B.valContent o = some A) :
     ∃ a₀ e₀ r w target req,
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[p]? = some w ∧
+      Ty.ScopedLe P B [] [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[p]? = some w ∧
       (w = .checkedRequest target req ∨ ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
       ModelHttp.valueRun [w] = .val req ∧ HasTypeV P B Ψ [] [] [] req A.norm ∧
       groundVal req = true ∧ req.reqTarget = some target ∧ r.Mem σ .endpoint target ∧
@@ -143,8 +143,10 @@ example {P B Ψ b sg ts es rs ws a e k p σ u f R}
         ∀ out obs, B.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws out obs →
           obs = [t] ∧ Outcome.Typed P B Ψ out a₀ ∧ AdequateResult ws out ∧
           ∃ l, sg.opEff = some l ∧ ∀ target ∈ obs, Eff.Allows σ B.effKind e l target :=
-  ⟨.C_DependentApp callback passed,
-    single_io conditions hs kind shape args.admissible args.ranges args.signature relation passed args.ground had⟩
+  ⟨.C_DependentApp callback passed, by
+    obtain ⟨a₀,e₀,r,t,h1,⟨_,_,le⟩,h2⟩ := single_io conditions hs kind shape args.admissible args.ranges
+      args.signature (.ofClosure relation) passed args.ground had
+    exact ⟨a₀,e₀,r,t,h1,le.stripScope_nil,h2⟩⟩
 
 /-- List 又は ADT の実際の欄と同じ IO 引数を接続する。 -/
 example {P B Ψ b sg ts es rs ws a e k p σ vs T v} {i : Nat}
@@ -190,9 +192,11 @@ example {P Ψ ts es rs ws a e σ u} (hp : ScopeDeclarations.HasHttp P)
       groundVal req = true ∧ req.reqTarget = some target ∧ r.Mem σ .endpoint target ∧
       (∃ out obs, ModelHttp.builtins.ioResponse "Http.sendIn" (Ty.normTys ts) (es.map Eff.norm) ws out obs) ∧
       ∀ out obs, ModelHttp.builtins.ioResponse "Http.sendIn" (Ty.normTys ts) (es.map Eff.norm) ws out obs →
-        obs = [target] ∧ Outcome.Typed P ModelHttp.builtins Ψ out a₀ ∧ AdequateResult ws out :=
-  request_io (ModelHttp.scopeConditions P hp) rfl (Or.inl rfl) rfl args.admissible args.ranges
-    args.signature relation passed args.ground had (by intro o ho; cases ho; rfl)
+        obs = [target] ∧ Outcome.Typed P ModelHttp.builtins Ψ out a₀ ∧ AdequateResult ws out := by
+  obtain ⟨a₀,e₀,r,w,target,req,h1,⟨_,_,le⟩,h2⟩ := request_io (ModelHttp.scopeConditions P hp) rfl (Or.inl rfl) rfl
+    args.admissible args.ranges args.signature (.ofClosure relation) passed args.ground had
+    (by intro o ho; cases ho; rfl)
+  exact ⟨a₀,e₀,r,w,target,req,h1,le.stripScope_nil,h2⟩
 
 /-- ADT の任意の型付き欄も、同じ値を IO の対象位置へ渡す。 -/
 example {P B Ψ b sg ts es rs ws a e k p σ vs as T v} {i : Nat}

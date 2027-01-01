@@ -129,7 +129,7 @@ theorem ref_of_lookup {P B Ψ Q C Γ Φ f d ts}
 theorem ref_inputs {P B Ψ Q C Γ Φ f ts T}
     (typed : HasTypeVQ P B Ψ Q C Γ Φ (.externalRef f ts) T) :
     ∃ d u, P.externalFunction f = some d ∧ d.WF P ∧ ts = [] ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (Tel.norm d.parameters) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (Tel.norm d.parameters) u := by
   obtain ⟨d,u,lookup,signature,admissible,_,core,closure⟩ := typed.inv_externalRef rfl
   have empty := admissible.types_nil signature
   subst ts
@@ -171,7 +171,7 @@ theorem ref_arguments {P B Ψ Q C Γ Φ f ts T u ws a e}
     (args : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws u a e) :
     ∃ d b g, P.externalFunction f = some d ∧ d.WF P ∧ ExternalCallAdmissible P B C d ts ∧
       HasTypeTelArgsQ P B Ψ Q C Γ Φ ws (Tel.bind (typeEnv ts) d.parameters) b g ∧
-      Ty.LeQ P [] .empty Γ Φ b a ∧ Eff.Covers Γ Φ e g := by
+      Ty.ScopedLe P B C Γ Φ b a ∧ Eff.Covers Γ Φ e g := by
   obtain ⟨d,v,lookup,signature,admissible,inst,found,closure⟩ := typed.inv_externalRef rfl
   cases Option.some.inj (found.symm.trans core)
   obtain ⟨b,g,original,le,cover⟩ := closure.apply context inst.result args

@@ -4,8 +4,8 @@ import Benitoite.Release.Refinement.TypingJudgments
 
 /-! # 核の照会の範囲と型の代入
 
-型の代入 `typeEnvAt` の判断が主張の列 `vs` を運ぶための補題を置く。値は `Val.substTyAt` で、型付けの型は
-`Ty.substAt` で、主張の型は生の代入で写し、項は変えない。文脈の変数の主張は、行き先の文脈の型（正規化を含む）と
+型の代入 `typeEnvAt` の判断が主張の列 `vs` を運ぶための補題を置く。型付けの型は `Ty.substAt` で、
+主張の型は生の代入で写し、項は変えない。文脈の変数の主張は、行き先の文脈の型（正規化を含む）と
 生の代入の像が構文で違うので、変数の主張を正当化した列 `Ctx.varClaimsFrom` で補う。
 -/
 

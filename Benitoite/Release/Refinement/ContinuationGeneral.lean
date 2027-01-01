@@ -19,7 +19,7 @@ theorem ContTy.name_end_ix {P B σ Ψ R e k a b Eb Re name ix}
   | K_Empty he _ => exact ⟨ix,he.1 _ hm,.refl _⟩
   | K_Let _ _ _ _ _ ih | K_Mark _ _ ih | K_Update _ _ _ ih | K_Release _ _ _ _ _ ih | K_Drop _ _ _ ih =>
     exact ih hm (fun cap cs jx hf => hn cap cs jx (List.mem_cons_of_mem _ hf))
-  | K_Sub _ _ ih => exact ih hm hn
+  | K_Sub _ _ _ _ ih => exact ih hm hn
   | @K_Handle R e ec eb cap cs tail t b Eb Re Γ Φ Rs ts ecs ebs
       hk hc hb hcap hcs hR ht hec heb ha has hr had ih =>
     have hmem := hb.1 _ hm
@@ -52,7 +52,7 @@ theorem ContTy.mono_end {P B σ Ψ R e k a b Eb Eb' Re}
     exact .K_Handle_Fail (ih he) hc hn hcap hcs hR ht hec hE hr hcov ha had
   | K_Guard hcap hv ho hs hl har hr hx hval hR ha heq hbody hsub hp _ had ih =>
     exact .K_Guard hcap hv ho hs hl har hr hx hval hR ha heq hbody hsub hp (ih he) had
-  | K_Sub _ hl ih => exact .K_Sub₀ (ih he) hl
+  | K_Sub _ hl hvs hsub ih => exact .K_Sub (ih he) hl hvs hsub
 
 def FramesOk (P : Program) (B : Builtins) (Ψ : StoreTy) (Eb : Eff) (k : Cont) : Prop :=
   ∀ f ∈ k, match f with
@@ -66,7 +66,7 @@ theorem ContTy.framesOk {P B σ Ψ R e k a b Eb Re} (hN : NoStateHandled P B)
     (h : ContTy P B σ Ψ R e k a b Eb Re) : FramesOk P B Ψ Eb k := by
   induction h with
   | K_Empty => intro f hf; cases hf
-  | K_Sub _ _ ih => exact ih
+  | K_Sub _ _ _ _ ih => exact ih
   | K_Let _ _ _ _ _ ih | K_Mark _ _ ih | K_Update _ _ _ ih | K_Handle _ _ _ _ _ _ _ _ _ _ _ _ _ ih | K_Handle_Fail _ _ _ _ _ _ _ _ _ _ _ _ _ ih | K_Guard _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih =>
     intro f hf
     rcases List.mem_cons.mp hf with rfl | hf

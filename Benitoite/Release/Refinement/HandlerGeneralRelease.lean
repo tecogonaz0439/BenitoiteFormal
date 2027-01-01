@@ -56,7 +56,7 @@ private theorem release_tail_all {P B σ Ψ R e k a b Eb Re v}
   generalize hh : (.release v :: k) = frames at h
   induction h with
   | K_Release hv _ hr _ ht => cases hh; exact ⟨⟨_,hv,hr⟩,ht⟩
-  | K_Sub _ hl ih => obtain ⟨hv,ht⟩ := ih hh; exact ⟨hv,.K_Sub₀ ht hl⟩
+  | K_Sub _ hl hvs hsub ih => obtain ⟨hv,ht⟩ := ih hh; exact ⟨hv,.K_Sub ht hl hvs hsub⟩
   | _ => cases hh
 
 theorem StateTyR.error_drop {P B σ Eb A rs l k μ}
@@ -362,9 +362,9 @@ private theorem use_inputs_all {P B Ψ Q C Γ Φ R code a e L v m}
       HasTypeCQ P B Ψ Q C Γ Φ R m a e L ∧ e.mem (.name stateEff (.fixed .top)) := by
   match h with
   | .C_Use hv hr hb he => cases hh; exact ⟨⟨_,hv,hr⟩,hb,he⟩
-  | .C_Sub hb hl he hw hs hd _ _ =>
+  | .C_Sub hb hl he hw hs hd hvs hsub =>
     obtain ⟨hv,hb,hm⟩ := use_inputs_all hb hh
-    exact ⟨hv,.C_Sub₀ hb hl.stripScope_nil he hw hs hd,HandlerGeneral.covers_state he hm⟩
+    exact ⟨hv,.C_Sub hb hl he hw hs hd hvs hsub,HandlerGeneral.covers_state he hm⟩
   | .C_Normal hb =>
     obtain ⟨hv,hb,hm⟩ := use_inputs_all hb hh
     exact ⟨hv,.C_Normal hb,hm⟩
@@ -468,16 +468,16 @@ theorem ClosureTy.escape_view_value {P B Ψ R q a e v}
 
 theorem ContTy.handler_tail_annotated {P B σ Ψ R e k a b Eb Re cap cs}
     (h : ContTy P B σ Ψ R e (.handleF cap cs :: k) a b Eb Re) :
-    ∃ t et, Ty.LeQ P [] .empty [] [] a t ∧ Ty.Annotation P [] [] t ∧
+    ∃ t et, Ty.ScopedLe P B [] [] [] a t ∧ Ty.Annotation P [] [] t ∧
       ContTy P B σ Ψ R et k t b Eb Re := by
   generalize he : (.handleF cap cs :: k) = frames at h
   induction h with
   | K_Handle ht _ _ _ _ _ _ _ _ ha _ _ _ =>
-    cases he; exact ⟨_,_,.refl,⟨ha.wf.1,ha.sorted.1,ha.declared.1⟩,ht⟩
-  | K_Handle_Fail ht _ _ _ _ _ _ _ _ _ _ ha _ _ => cases he; exact ⟨_,_,.refl,ha,ht⟩
-  | K_Sub _ hl ih =>
+    cases he; exact ⟨_,_,.ofLe .refl,⟨ha.wf.1,ha.sorted.1,ha.declared.1⟩,ht⟩
+  | K_Handle_Fail ht _ _ _ _ _ _ _ _ _ _ ha _ _ => cases he; exact ⟨_,_,.ofLe .refl,ha,ht⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,et,hle,ha,ht⟩ := ih he
-    exact ⟨t,et,.trans hl hle,ha,ht⟩
+    exact ⟨t,et,(Ty.ScopedLe.intro hl hvs hsub).trans hle,ha,ht⟩
   | _ => cases he
 
 end

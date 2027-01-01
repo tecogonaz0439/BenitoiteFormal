@@ -123,7 +123,8 @@ private theorem primitive_raw {P B Ψ Q C Γ Φ v b s ts T}
     rw [heq]
     exact hh
   | .V_Normal hh => exact (primitive_raw hh hv hs ha hk hscope hranges).V_Normal
-  | .V_Sub hh hl hw hsort hd _ _ => exact .V_Sub₀ (primitive_raw hh hv hs ha hk hscope hranges) hl.stripScope_nil hw hsort hd
+  | .V_Sub hh hl hw hsort hd hvs hsub =>
+    exact .V_Sub (primitive_raw hh hv hs ha hk hscope hranges) hl hw hsort hd hvs hsub
   | .V_Refine hh hi ht hsort hw he hd hp _ _ => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. |
     .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |
@@ -286,7 +287,7 @@ theorem StateTyR.lazy_update_all {P B σ Eb A q v l k μ}
   have hg := hq.view_read_ground hcl (by rw [hv]; exact List.mem_cons_self)
   have hva := Closure.view_adequate had
   rw [hv] at hva
-  have htyped : HasTypeV P B Ψ [] [] [] v x := .V_Sub₀ hval hle hx.wf hx.sorted hx.declared
+  have htyped : HasTypeV P B Ψ [] [] [] v x := .V_SubS hval hle hx.wf hx.sorted hx.declared
   have hs' := hs.write_done hl htyped hva
   obtain ⟨R',hRn,hk''⟩ := hk'.normal_return_tail rfl a ha hq.result_normal hle
   have hret := hk''.return_annotation rfl
@@ -401,7 +402,7 @@ theorem StateTyR.escape_mark {P B σ Eb A q v k μ}
   cases Option.some.inj (hr0.symm.trans hr)
   have ha := hk.return_annotation rfl r hr
   have hn := hq.return_normal r hr
-  obtain ⟨R'',hRn,ht⟩ := ht.normal_return_tail rfl r ha hn .refl
+  obtain ⟨R'',hRn,ht⟩ := ht.normal_return_tail rfl r ha hn (.ofLe .refl)
   have hret := ht.return_annotation rfl
   have hq' := ClosureTy.pure (.C_Return hvty) ha.done_empty
     (fun t hh => ⟨(hret t hh).wf,(hret t hh).declared⟩) hn hRn

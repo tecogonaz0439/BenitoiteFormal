@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.SubstTyping
+import Benitoite.Release.Refinement.ScopedLe
 import Benitoite.Release.Refinement.TelTyping
 import Benitoite.Release.Refinement.Step
 import Benitoite.Release.Refinement.LocalResolveLemmas
@@ -114,7 +115,8 @@ inductive ContTy (P : Program) (B : Builtins) (σ : PathEnv) (Ψ : StoreTy) :
       GuardBodyTy P B Ψ R body input a e1 → Eff.Sub e1 ε → MatchPrefix v arms next →
       ContTy P B σ Ψ R ε k a b Eb Re → Frame.Adequate σ (.guardF v cap arms next body) →
       ContTy P B σ Ψ none Eff.empty (.guardF v cap arms next body :: k) input b Eb Re
-  | K_Sub {R ε k a a' b Eb Re} : ContTy P B σ Ψ R ε k a' b Eb Re → Ty.LeQ P [] .empty [] [] a a' →
+  | K_Sub {R ε k a a' b Eb Re vs} : ContTy P B σ Ψ R ε k a' b Eb Re → Ty.LeQ P [] (Ctx.scope P [] vs) [] [] a a' →
+      (∀ x ∈ vs, ObsTyped P B [] [] [] x.t x.d) → VClaims.SubOk P [] [] vs →
       ContTy P B σ Ψ R ε k a b Eb Re
 
 theorem ContTy.adequate {P B σ Ψ R ε k a b Eb Re}
@@ -485,7 +487,7 @@ theorem ContTy.empty_ret {P B σ Ψ R ε k a b Eb Re}
     (h : ContTy P B σ Ψ R ε k a b Eb Re) (hk : k = []) : R = Re := by
   induction h with
   | K_Empty => rfl
-  | K_Sub _ _ ih => exact ih hk
+  | K_Sub _ _ _ _ ih => exact ih hk
   | _ => cases hk
 
 private theorem tail {f : Frame} {k : Cont} (he : EndsWithHandle (f :: k))
@@ -508,7 +510,7 @@ theorem ContTy.end_normal {P B σ Ψ R ε k a b Eb Re}
     ∀ r, Re = some r → r.Normal := by
   induction h with
   | K_Empty => obtain ⟨k1,_,_,hk⟩ := he; simp at hk
-  | K_Sub _ _ ih => exact ih he
+  | K_Sub _ _ _ _ ih => exact ih he
   | @K_Handle R ε ec eb cap h' k t b Eb Re Γ Φ Rs ts ecs ebs ht _ _ _ _ hR _ _ _ _ _ _ _ ih =>
     by_cases hk : k = []
     · intro r hr
@@ -551,11 +553,17 @@ theorem resume_raw_return {P B σ Ψ μ l b t e r R k}
       rw [h1, h2] at h3
       rw [h3]
 
-/-- `ContTy.K_Sub` の別名。今は構成子そのものである。暗黙の引数は構成子の定義の順に写す。 -/
+/-- `ContTy.K_Sub` の空の主張の列の版。暗黙の引数は構成子の定義の順に写す。 -/
 theorem ContTy.K_Sub₀ {P B σ Ψ R ε k a a' b Eb Re}
     (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.LeQ P [] .empty [] [] a a') :
     ContTy P B σ Ψ R ε k a b Eb Re :=
-  .K_Sub hk hle
+  .K_Sub (vs := []) hk (hle.mono_scope (Ctx.scope_empty_le P [] [])) nofun .nil
+
+theorem ContTy.K_SubS {P B σ Ψ R ε k a a' b Eb Re}
+    (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.ScopedLe P B [] [] [] a a') :
+    ContTy P B σ Ψ R ε k a b Eb Re :=
+  let ⟨_, ⟨hv, hs⟩, hl⟩ := hle
+  .K_Sub hk hl hv hs
 
 
 end

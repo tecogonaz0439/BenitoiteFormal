@@ -52,19 +52,19 @@ theorem StoreOk.builder_cell {P B σ Ψ μ l kind}
 /-- 同じ場所の参照又はLazyの直接前提を、開いた文脈でも保持する。 -/
 theorem HasTypeVQ.inv_loc {P B Ψ Q C Γ Φ v T l}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .loc l) :
-    (∃ a, Ψ l = some (.ref a) ∧ Ty.Declared P C Γ a ∧ Ty.LeQ P [] .empty Γ Φ (.reference a) T) ∨
-    (∃ a, Ψ l = some (.lazy a) ∧ Ty.Declared P C Γ a ∧ Ty.LeQ P [] .empty Γ Φ (.lazy a) T) := by
+    (∃ a, Ψ l = some (.ref a) ∧ Ty.Declared P C Γ a ∧ Ty.ScopedLe P B C Γ Φ (.reference a) T) ∨
+    (∃ a, Ψ l = some (.lazy a) ∧ Ty.Declared P C Γ a ∧ Ty.ScopedLe P B C Γ Φ (.lazy a) T) := by
   match h with
   | .V_LocRef hl hd => cases hv; exact Or.inl ⟨_,hl,hd,.refl⟩
   | .V_LocLazy hl hd => cases hv; exact Or.inr ⟨_,hl,hd,.refl⟩
   | .V_Normal h =>
     rcases h.inv_loc hv with ⟨a,hl,hd,le⟩ | ⟨a,hl,hd,le⟩
-    · exact Or.inl ⟨a,hl,hd,le.trans (.convert (Ty.norm_idem _).symm)⟩
-    · exact Or.inr ⟨a,hl,hd,le.trans (.convert (Ty.norm_idem _).symm)⟩
-  | .V_Sub h step .. =>
+    · exact Or.inl ⟨a,hl,hd,le.trans_le (.convert (Ty.norm_idem _).symm)⟩
+    · exact Or.inr ⟨a,hl,hd,le.trans_le (.convert (Ty.norm_idem _).symm)⟩
+  | .V_Sub h step _ _ _ hvs hsub =>
     rcases h.inv_loc hv with ⟨a,hl,hd,le⟩ | ⟨a,hl,hd,le⟩
-    · exact Or.inl ⟨a,hl,hd,le.trans step.stripScope_nil⟩
-    · exact Or.inr ⟨a,hl,hd,le.trans step.stripScope_nil⟩
+    · exact Or.inl ⟨a,hl,hd,le.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
+    · exact Or.inr ⟨a,hl,hd,le.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 
@@ -120,8 +120,8 @@ example {P B σ Ψ μ Q C Φ v T a}
     ∃ l b, v = .loc l ∧ Ty.LeQ P [] .empty [] Φ b a ∧
       ((∃ q, μ l = some (.thunk q) ∧ ClosureTy P B (hideBuilders Ψ) [] none q b Eff.empty) ∨
        (∃ w, μ l = some (.done w) ∧ HasTypeV P B Ψ [] [] [] w b)) := by
-  obtain ⟨l,b,hv,hl,le⟩ := typed.canonical_lazy core
-  refine ⟨l,b,hv,le,?_⟩
+  obtain ⟨l,b,hv,hl,⟨_,_,le⟩⟩ := typed.canonical_lazy core
+  refine ⟨l,b,hv,le.stripScope_nil,?_⟩
   rcases store.lazy_cell hl with ⟨q,hq,ht,_⟩ | ⟨w,hw,ht,_⟩
   · exact Or.inl ⟨q,hq,ht⟩
   · exact Or.inr ⟨w,hw,ht⟩

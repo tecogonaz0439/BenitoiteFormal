@@ -45,15 +45,11 @@ private theorem value_exact {P B Ψ Q C Γ Φ v a}
   | .V_Super hv hc hs hd, hn => exact .V_Super (value_exact hv hA hw) hc hs hd
   | .V_List hv hf hs hd, hn => exact hn.convert (Ty.norm_idem _) ⟨hf,hs,hd⟩
   | .V_Sub hv hl hf hs hd hvs hdc, hn =>
-    exact .V_Sub (value_exact hv hA hw) (by rw [Ctx.scope_rangesV_eq]; exact hl) hf hs hd
-      (fun x hx => by obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx; exact hvs y hy)
-      hdc.rangesV
+    exact .V_Sub (value_exact hv hA hw) hl hf hs hd hvs hdc
   | .V_Normal hv, hn => exact .V_Normal (value_exact hv hA hw)
   | .V_Refine hv hs ht hp hf he hd hpd hvs hdc, hn =>
     exact .V_Refine (value_exact hv hA hw) hs (by simpa only [Val.toTerm?_mapRangesN] using ht)
-      hp hf (by rw [Ctx.scope_rangesV_eq]; exact he) hd hpd
-      (fun x hx => by obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx; exact hvs y hy)
-      hdc.rangesV
+      hp hf he hd hpd hvs hdc
 termination_by structural h
 
 private theorem values_exact {P B Ψ Q C Γ Φ vs as}
@@ -236,9 +232,7 @@ mutual
         cases bases <;> simpa only [Comp.mapRangesN,Ty.mapRanges_rvar,herr,Val.normAnnotations,
           Option.map_some,Option.map_none,mapIx_id] using hh
     | .C_Sub hb hl he hf hs hd hvs hdc =>
-      exact .C_Sub (comp_exact hb hA hw hL) (by rw [Ctx.scope_rangesV_eq]; exact hl) he hf hs hd
-        (fun x hx => by obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx; exact hvs y hy)
-        hdc.rangesV
+      exact .C_Sub (comp_exact hb hA hw hL) hl he hf hs hd hvs hdc
     | .C_Eff hb he => exact .C_Eff (comp_exact hb hA hw hL) he
 
   private theorem telArgs_exact {P B Ψ Q C Γ Φ vs t a e}

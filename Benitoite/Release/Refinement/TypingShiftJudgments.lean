@@ -138,23 +138,15 @@ mutual
       exact .V_Super (HasTypeVQ.shift_values hv hA hstore hpres hm hf) hc hmemb (hm.declared hd)
     | .V_Normal hv =>
       simpa only [Ty.norm_shiftV] using (HasTypeVQ.shift_values hv hA hstore hpres hm hf).V_Normal
-    | .V_Sub (vs := vs) hv hl hw hs hd hvs hdc =>
-      have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.transport hf)
-        (B := Ctx.scope P Δ (vs.map (VClaim.shiftV k c))) (Ctx.scope_shift_le hm vs)
-      change Ty.LeQ P [] _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
-      rw [renameTy_shiftIndex] at hl'
-      refine .V_Sub (vs := vs.map (VClaim.shiftV k c)) (HasTypeVQ.shift_values hv hA hstore hpres hm hf) hl'
-        (hm.wf hw) (hm.sorted hs) (hm.declared hd) ?_
-        (hdc.shiftV hm (hm.transport hf))
-      · intro x hx
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-        exact ObsTyped.shift_values (hvs y hy) hA hm hf
+    | .V_Sub hv hl hw hs hd hvs hdc =>
+      exact .V_Sub (HasTypeVQ.shift_values hv hA hstore hpres hm hf) (hl.shiftScoped hm hf)
+        (hm.wf hw) (hm.sorted hs) (hm.declared hd) (VClaims.obs_shift_values hvs hA hm hf) (hdc.shiftV hm (hm.transport hf))
     | .V_Refine (a := a) (t := t) (p := p) (vs := vs) hv hi ht hs hw he hda hdp hvs hdc =>
       change HasTypeVQ P B store' Q C Δ Ξ _ (.refined (a.shiftV k c) (p.shiftV k (c+1)))
       refine .V_Refine (vs := vs.map (VClaim.shiftV k c)) (t := termBind (fun i => some (.var (shiftIndex k c i))) t)
         (HasTypeVQ.shift_values hv hA hstore hpres hm hf)
-        ((Ty.hasSort_shiftV _ _ _ _).mpr hi) ?_ ?_ ?_ ?_ (hm.declared hda) (hm.predDeclared hdp) ?_
-        (hdc.shiftV hm (hm.transport hf))
+        ((Ty.hasSort_shiftV _ _ _ _).mpr hi) ?_ ?_ ?_ ?_ (hm.declared hda) (hm.predDeclared hdp)
+        (VClaims.obs_shift_values hvs hA hm hf) (hdc.shiftV hm (hm.transport hf))
       · simp only [Val.toTerm_rename, ht, Option.map_some]
       · simpa only [Pred.shiftV, ← upValues_shiftIndex] using
           Pred.sorted_bind hs (fun i => some (.var (shiftIndex k c i)))
@@ -164,9 +156,6 @@ mutual
           Pred.wf_shiftV hw k (c+1)
       · have he' := ((hm.transport hf).entails_closed he).mono_scopeLe (Ctx.scope_shift_le hm vs)
         simpa only [renEnv_values, predBind_open_renaming, termBind?, termBind, Pred.shiftV, ← upValues_shiftIndex] using he'
-      · intro x hx
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-        exact ObsTyped.shift_values (hvs y hy) hA hm hf
   termination_by structural h
   theorem HasTypeVsQ.shift_values {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) {k c Δ Ξ store'}
@@ -365,17 +354,10 @@ mutual
         Eff.shiftV, Eff.empty] using
         (HasTypeCQ.C_CheckAt (R := R.map (Ty.shiftV k c)) (Δ := L')
           hh)
-    | .C_Sub (vs := vs) ht hl hc hw hs hd hvs hdc =>
-      have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.values.transport hf)
-        (B := Ctx.scope P Δ (vs.map (VClaim.shiftV k c))) (Ctx.scope_shift_le hm.values vs)
-      change Ty.LeQ P [] _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
-      rw [renameTy_shiftIndex] at hl'
-      refine .C_Sub (vs := vs.map (VClaim.shiftV k c)) (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) hl'
-        (hc.shiftV k c) (hm.values.wf hw) (hm.values.sorted hs) (hm.values.declared hd) ?_
+    | .C_Sub ht hl hc hw hs hd hvs hdc =>
+      exact .C_Sub (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) (hl.shiftScoped hm.values hf) (hc.shiftV k c)
+        (hm.values.wf hw) (hm.values.sorted hs) (hm.values.declared hd) (VClaims.obs_shift_values hvs hA hm.values hf)
         (hdc.shiftV hm.values (hm.values.transport hf))
-      · intro x hx
-        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-        exact ObsTyped.shift_values (hvs y hy) hA hm.values hf
     | .C_Eff ht hc => exact .C_Eff (HasTypeCQ.shift_values ht hA hstore hext hm hL hf) (hc.shiftV k c)
     | .C_Let (a := x) ht hb hd =>
       simp only [Comp.rename, upRen_shiftIndex]

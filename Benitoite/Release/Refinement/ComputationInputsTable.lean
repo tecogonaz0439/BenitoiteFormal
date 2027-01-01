@@ -37,7 +37,7 @@ theorem HasTypeCQ.inv_meth_ranges {P B Ψ Q C Γ Φ T R Δ outEff v m ss es ws i
       MethodRowsAdmissible C Γ.length Q ms es ∧
       Tel.arguments (instantiatedTel (ms.instTel rs) (ss ++ [τ]) es) ws = some (as,a,ε) ∧
       HasTypeVsQ P B Ψ Q C Γ Φ ws as ∧ Ty.Annotation P C Γ a ∧
-      RangesFit rs ms.rkinds ∧ Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
+      RangesFit rs ms.rkinds ∧ Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
   match typed with
   | .C_Meth h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 hkr =>
     cases hm
@@ -49,10 +49,10 @@ theorem HasTypeCQ.inv_meth_ranges {P B Ψ Q C Γ Φ T R Δ outEff v m ss es ws i
   | .C_Normal hh =>
     obtain ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cov⟩ := hh.inv_meth_ranges hm
     exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,
-      le.trans (.convert (Ty.norm_idem _).symm),cov⟩
-  | .C_Sub hh step cover .. =>
+      le.trans_le (.convert (Ty.norm_idem _).symm),cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cov⟩ := hh.inv_meth_ranges hm
-    exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le.trans step.stripScope_nil,cover.trans cov⟩
+    exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le.trans ⟨_, ⟨hvs, hsub⟩, step⟩,cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cov⟩ := hh.inv_meth_ranges hm
     exact ⟨rs,cl,τ,cd,ms,as,a,ε,hix,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,hfit,le,cover.trans cov⟩
@@ -65,15 +65,15 @@ theorem HasTypeCQ.inv_external {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : 
       (d.WF P) ∧
       (ExternalCallAdmissible P B C d ts) ∧
       (HasTypeTelArgsQ P B Ψ Q C Γ Φ vs (Tel.bind (typeEnv ts) d.parameters) a e) ∧
-      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff e := by
+      Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff e := by
   match typed with
   | .C_External h0 h1 h2 h3 => cases hm; exact ⟨_, _, _, h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_external hm
-    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_external hm
-    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_external hm
     exact ⟨x0, x1, x2, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -88,15 +88,15 @@ theorem HasTypeCQ.inv_issuePathBases {P : Program} {B : Builtins} {Ψ : StoreTy}
       (sg.params = []) ∧
       (sg.ret = .pathBases) ∧
       (sg.eff = Eff.single processEnvironmentEff) ∧
-      Ty.LeQ P [] .empty Γ Φ .pathBases T ∧ Eff.Covers Γ Φ outEff (Eff.single processEnvironmentEff) := by
+      Ty.ScopedLe P B C Γ Φ .pathBases T ∧ Eff.Covers Γ Φ outEff (Eff.single processEnvironmentEff) := by
   match typed with
   | .C_IssuePathBases _ _ h0 h1 h2 h3 h4 h5 => cases hm; exact ⟨_, h0, h1, h2, h3, h4, h5, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, h0, h1, h2, h3, h4, h5, le, cov⟩ := hh.inv_issuePathBases hm
-    exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, h0, h1, h2, h3, h4, h5, le, cov⟩ := hh.inv_issuePathBases hm
-    exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, h0, h1, h2, h3, h4, h5, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, h0, h1, h2, h3, h4, h5, le, cov⟩ := hh.inv_issuePathBases hm
     exact ⟨x0, h0, h1, h2, h3, h4, h5, le, cover.trans cov⟩
@@ -105,15 +105,15 @@ theorem HasTypeCQ.inv_issuePathBases {P : Program} {B : Builtins} {Ψ : StoreTy}
 theorem HasTypeCQ.inv_checkAt {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {T : Ty} {R : Option Ty} {Δ : LocalCtx} {outEff : Eff} {kind} {name} {shape} {bases} {pattern} {input} {index} {code}
     (typed : HasTypeCQ P B Ψ Q C Γ Φ R code T outEff Δ) (hm : code = (.checkAt kind name shape bases pattern input index)) :
 (AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index) ∧
-      Ty.LeQ P [] .empty Γ Φ (.data shape.owner [.scoped name kind index, shape.errorType]) T ∧ Eff.Covers Γ Φ outEff Eff.empty := by
+      Ty.ScopedLe P B C Γ Φ (.data shape.owner [.scoped name kind index, shape.errorType]) T ∧ Eff.Covers Γ Φ outEff Eff.empty := by
   match typed with
   | .C_CheckAt h0 => cases hm; exact ⟨h0, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨h0, le, cov⟩ := hh.inv_checkAt hm
-    exact ⟨h0, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨h0, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨h0, le, cov⟩ := hh.inv_checkAt hm
-    exact ⟨h0, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨h0, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨h0, le, cov⟩ := hh.inv_checkAt hm
     exact ⟨h0, le, cover.trans cov⟩
@@ -131,67 +131,67 @@ def Comp.Inputs (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx)
                 body (a.shiftV 1 0) (ε.shiftV 1 0)
                 (LocalCtx.extend (some (renameKind (shiftIndex 1 0) kind)) L)) ∧
             (Ty.Declared P C Γ a) ∧
-            Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
   | .builderOp kind op ref args =>
       (Ty.Annotation P C Γ kind.contents) ∧
             (TypeArgsKinded P C [kind.contents] [.value]) ∧
             (LocalRef.HasKind Ψ L ref kind) ∧
             (HasTypeVsQ P B Ψ Q C Γ Φ args (op.parameters kind)) ∧
-            Ty.LeQ P [] .empty Γ Φ (op.resultType kind) T ∧ Eff.Covers Γ Φ outEff Eff.empty
+            Ty.ScopedLe P B C Γ Φ (op.resultType kind) T ∧ Eff.Covers Γ Φ outEff Eff.empty
   | .match v arms =>
       ∃ obs a b ε,
             (HasTypeVQ P B Ψ Q C Γ Φ v a) ∧
             ((∀ t, obs = some t → v.toTerm? = some t ∧ ∃ s, t.HasSort Γ s)) ∧
             (HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b ε L) ∧
             (Exhaustive P a (unguardedPats arms)) ∧
-            Ty.LeQ P [] .empty Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε
   | .lazyC m =>
       ∃ a,
             (HasTypeCQ P B (hideBuilders Ψ) Q C (hideConts Γ) Φ none m a Eff.empty []) ∧
             (Ty.Annotation P C Γ a) ∧
-            Ty.LeQ P [] .empty Γ Φ (.lazy a) T ∧ Eff.Covers Γ Φ outEff Eff.empty
+            Ty.ScopedLe P B C Γ Φ (.lazy a) T ∧ Eff.Covers Γ Φ outEff Eff.empty
   | .use v m =>
       ∃ o a ε,
             (HasTypeVQ P B Ψ Q C Γ Φ v (.opaque o (.fixed .top))) ∧
             (B.isResource o = true) ∧
             (HasTypeCQ P B Ψ Q C Γ Φ R m a ε L) ∧
             (ε.test (.name stateEff (.fixed .top)) = true) ∧
-            Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
   | .handle m handlers =>
       (∃ t εm ε,
             (HasTypeCQ P B Ψ Q C Γ Φ R m t εm L) ∧
             (Eff.Sub εm (Eff.union ε (handled P B handlers))) ∧
             (HasTypeClausesQ P B Ψ Q C Γ Φ R εm handlers t ε L) ∧
-            Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
+            Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
           (∃ t E eb rest ec,
             (HasTypeCQ P B Ψ Q C Γ Φ R m t eb L) ∧
             (Eff.Sub eb (Eff.union (Eff.singleFail E) rest)) ∧
             (NoFail Q rest) ∧
             (HasFailureClause P B Ψ Q C Γ Φ E R handlers t ec L) ∧
-            Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff (Eff.union rest ec))
+            Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff (Eff.union rest ec))
   | .resume (.var i) v =>
       (∃ b t ε,
             (Γ[i]? = some (some (.cont b t ε))) ∧
             (HasTypeVQ P B Ψ Q C Γ Φ v b) ∧
             (Ty.Declared P C Γ t) ∧
-            Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
+            Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
           (∃ b t ε,
             (Γ[i]? = some (some (.cont b t ε))) ∧
             (HasTypeVQ P B Ψ Q C Γ Φ v b.norm) ∧
             (Ty.Declared P C Γ t.norm) ∧
-            Ty.LeQ P [] .empty Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε))
+            Ty.ScopedLe P B C Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε))
   | .resume (.loc l) v =>
       (∃ b t ε,
             (Ψ l = some (.cont b t ε R)) ∧
             (HasTypeVQ P B Ψ Q C Γ Φ v b) ∧
             (Ty.Declared P C Γ t) ∧
-            Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
+            Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
           (∃ R' b t ε,
             (Ψ l = some (.cont b t ε R')) ∧
             (R'.map Ty.norm = R.map Ty.norm) ∧
             (HasTypeVQ P B Ψ Q C Γ Φ v b.norm) ∧
             (Ty.Declared P C Γ t.norm) ∧
-            Ty.LeQ P [] .empty Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε))
+            Ty.ScopedLe P B C Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε))
   | .meth v m ss es ws (ix :: ixs) =>
       ∃ r rs, ix = .fixed r ∧ ixs = rs.map RangeIx.fixed ∧
       ∃ cl τ cd ms as a ε,
@@ -206,7 +206,7 @@ def Comp.Inputs (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx)
             (HasTypeVsQ P B Ψ Q C Γ Φ ws as) ∧
             (Ty.Annotation P C Γ a) ∧
             RangesFit (r :: rs) ms.rkinds ∧
-            Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
   | .meth v m ss es ws [] =>
       ∃ cl τ cd ms as a ε,
             (HasTypeVQ P B Ψ Q C Γ Φ v (.dict cl τ)) ∧
@@ -219,14 +219,14 @@ def Comp.Inputs (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx)
             (Tel.arguments (instantiatedTel ms.tel (ss ++ [τ]) es) ws = some (as, a, ε)) ∧
             (HasTypeVsQ P B Ψ Q C Γ Φ ws as) ∧
             (Ty.Annotation P C Γ a) ∧
-            Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
   | .externalCall f ts vs =>
       ∃ d a e,
             (P.externalFunction f = some d) ∧
             (d.WF P) ∧
             (ExternalCallAdmissible P B C d ts) ∧
             (HasTypeTelArgsQ P B Ψ Q C Γ Φ vs (Tel.bind (typeEnv ts) d.parameters) a e) ∧
-            Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff e
+            Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff e
   | .issuePathBases b =>
       ∃ (sg : PrimSig),
             (B.sig b = some sg) ∧
@@ -235,28 +235,28 @@ def Comp.Inputs (P : Program) (B : Builtins) (Ψ : StoreTy) (Q : NoFailCtx)
             (sg.params = []) ∧
             (sg.ret = .pathBases) ∧
             (sg.eff = Eff.single processEnvironmentEff) ∧
-            Ty.LeQ P [] .empty Γ Φ .pathBases T ∧ Eff.Covers Γ Φ outEff (Eff.single processEnvironmentEff)
+            Ty.ScopedLe P B C Γ Φ .pathBases T ∧ Eff.Covers Γ Φ outEff (Eff.single processEnvironmentEff)
   | .checkAt kind name shape bases pattern input index =>
       (AtCallAdmissible P B Ψ Q C Γ Φ kind name shape bases pattern input index) ∧
-            Ty.LeQ P [] .empty Γ Φ (.data shape.owner [.scoped name kind index, shape.errorType]) T ∧ Eff.Covers Γ Φ outEff Eff.empty
+            Ty.ScopedLe P B C Γ Φ (.data shape.owner [.scoped name kind index, shape.errorType]) T ∧ Eff.Covers Γ Φ outEff Eff.empty
   | .letIn m n =>
       ∃ a b ε,
             (HasTypeCQ P B Ψ Q C Γ Φ R m a ε L) ∧
             (HasTypeCQ P B Ψ Q C (Γ.extend a) (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0))
                 n (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 L)) ∧
             (Ty.Declared P C Γ b) ∧
-            Ty.LeQ P [] .empty Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε
   | .escape v =>
       ∃ r a ε,
             (R = (some r)) ∧
             (HasTypeVQ P B Ψ Q C Γ Φ v r) ∧
             (Ty.Annotation P C Γ a) ∧
-            Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
+            Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε
   | .app f ws =>
       (∃ ns ps r e, HasTypeVQ P B Ψ Q C Γ Φ f (.fn ns ps r e) ∧
-            HasTypeVsQ P B Ψ Q C Γ Φ ws ps ∧ Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ outEff e) ∨
+            HasTypeVsQ P B Ψ Q C Γ Φ ws ps ∧ Ty.ScopedLe P B C Γ Φ r T ∧ Eff.Covers Γ Φ outEff e) ∨
           (∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
-            HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧ Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ outEff e)
+            HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧ Ty.ScopedLe P B C Γ Φ r T ∧ Eff.Covers Γ Φ outEff e)
   | .ret v => HasTypeVQ P B Ψ Q C Γ Φ v T
   | .ite v m n => ∀ b : Bool, ∃ t,
       HasTypeVQ P B Ψ Q C Γ Φ v (.base .boolean) ∧ v.toTerm? = some t ∧

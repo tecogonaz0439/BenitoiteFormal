@@ -197,6 +197,7 @@ theorem instantiated_value_rejected {Ψ Q C Γ Φ} :
       Ty.norm, Tel.norm, Eff.norm, Ty.fnCore_foldFn]
   rw [hcore] at hu
   cases hu
+  obtain ⟨_, _, ht⟩ := ht
   obtain ⟨r, e, hr, hle, _⟩ := ht.done_outputs
   cases hr
   obtain ⟨x, hx, heq⟩ := hle.refCore rfl

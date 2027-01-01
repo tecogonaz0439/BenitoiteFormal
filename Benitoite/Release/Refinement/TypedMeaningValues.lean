@@ -407,7 +407,7 @@ theorem carrierFacts_meaning_closed {P B Ψ Q C v a}
   intro p hp
   obtain ⟨s,hs⟩ := Ty.carrierFacts_hasSort hp
   obtain ⟨t,ht,hr⟩ := h.observation hs
-  have he := h.carrierFacts p hp
+  obtain ⟨_, _, he⟩ := h.carrierFacts p hp
   simp only [ht, Option.getD_some] at he
   have hw := closed_of_refs hr.references
   exact carrier_bridge ht hw hp (by

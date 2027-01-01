@@ -367,21 +367,6 @@ end Surface
 
 /-! ## 引数の篩 -/
 
-/-- 整形式の型の最上位の篩の連言は、自己の分だけ多い値の変数で整形式である。 -/
-theorem Ty.refinementPredicates_wf {nr nt : Nat} : (a : Ty) → {nv : Nat} → a.WF nr nt nv →
-    ∀ q ∈ a.refinementPredicates, q.WF (nv + 1)
-  | .refined a p, _, h, q, hq => by
-    simp only [Ty.refinementPredicates, List.mem_append] at hq
-    rcases hq with hq | hq
-    · exact Ty.refinementPredicates_wf a h.1 q hq
-    · exact Pred.wf_conjuncts h.2.1 q hq
-  | .base _, _, _, _, hq | .opaque .., _, _, _, hq | .data .., _, _, _, hq | .list _, _, _, _, hq
-  | .fn .., _, _, _, hq | .tvar _, _, _, _, hq | .reference _, _, _, _, hq | .lazy _, _, _, _, hq
-  | .cont .., _, _, _, hq | .map .., _, _, _, hq | .set _, _, _, _, hq | .bytes, _, _, _, hq
-  | .dict .., _, _, _, hq | .tapp .., _, _, _, hq | .ctor _, _, _, _, hq | .dependentFn _, _, _, _, hq
-  | .external .., _, _, _, hq | .scoped .., _, _, _, hq | .pathBases, _, _, _, hq | .scopePattern _, _, _, _, hq => by
-    simp [Ty.refinementPredicates] at hq
-
 /-- 引数の列の数学の意味から、引数の篩（各引数の型の最上位の篩を全ての引数の範囲へ写した述語）が引数の環境で真である。
 `i` 番目の引数の型の篩は、自己と前の `i` 個の引数だけを読む（`i` 番目の型が値の変数 `i` 個で整形式）。 -/
 theorem MathArgs.argumentRefinements_interpret {cons : ConName → Option ConDecl} {ι : SymbolModel} {ps W : List Ty}

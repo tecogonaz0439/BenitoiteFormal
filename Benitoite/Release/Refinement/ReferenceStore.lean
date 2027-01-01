@@ -74,7 +74,7 @@ theorem ContTy.store {P B σ Ψ R ε k a b Eb Re Ψ'}
     ContTy P B σ Ψ' R ε k a b Eb Re := by
   induction h with
   | K_Empty h ha => exact .K_Empty h ha
-  | K_Sub _ hl ih => exact .K_Sub₀ ih hl
+  | K_Sub _ hl hvs hsub ih => exact .K_Sub ih hl hvs hsub
   | K_Let hq had ha hs _ ih => exact .K_Let (hq.store hA hw he) had ha hs ih
   | K_Mark _ ha ih => exact .K_Mark ih ha
   | K_Update hl ha _ ih => exact .K_Update (he _ _ hl) ha ih
@@ -195,7 +195,7 @@ theorem CaptureOk.reference_write_snapshot {P B σ Ψ μ R Γ Φ cap l a b v p}
     (hl : Ψ l = some (.ref b)) (he : b.norm = a.norm) (hn : a.Normal)
     (hv : HasTypeV P B Ψ [] [] [] v a) (ha : v.Adequate σ) :
     StoreOk P B σ Ψ (μ.set l (.val v)) ∧ CaptureOk P B Ψ R Γ Φ cap ∧
-      Entails [] .empty [] [] (predBind (valEnv cap.env).values p) :=
+      Ctx.Derives P B Ψ Qempty [] [] [] (predBind (valEnv cap.env).values p) :=
   ⟨hs.write_reference hl he hn hv ha,
     hc.store hA hs.wf (StoreTy.PreservesNormals.refl _),hc.close_entails hp⟩
 

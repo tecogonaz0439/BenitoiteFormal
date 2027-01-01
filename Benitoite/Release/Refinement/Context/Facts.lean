@@ -167,28 +167,37 @@ theorem Capture.bind_extend_assume (cap : Capture) (v : Val) (p : Pred) :
       simp only [Option.map_some, Option.bind_some]
       exact (termBind_shift_open _ t).symm
 
-theorem Capture.facts_extend {P B Ψ} {Γ : Ctx} {Φ : List Pred} {cap : Capture} {a : Ty} {v : Val}
-    (hf : ∀ p ∈ Γ.facts ++ Φ, Entails [] .empty [] [] (predBind (valEnv cap.env).values p))
+/-- 延長した捕捉の事実: 元の事実は元の主張の列 `vs` の範囲で、新しい値の型の事実は値の型付けが正当化した列の範囲で
+導き、二つの列を並べた範囲で受ける。 -/
+theorem Capture.facts_extend {P B Ψ} {Γ : Ctx} {Φ : List Pred} {cap : Capture} {a : Ty} {v : Val} {vs : List VClaim}
+    (hvs : VClaims.Justified P B [] [] [] vs)
+    (hf : ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p))
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a)) :
-    ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
-      Entails [] .empty [] [] (predBind (valEnv (cap.extend v).env).values p) := by
-  intro p hp
+    ∃ W, VClaims.Justified P B [] [] [] W ∧ ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
+      Entails [] (Ctx.scope P [] W).closedPart [] [] (predBind (valEnv (cap.extend v).env).values p) := by
+  obtain ⟨ws, hws, hnew⟩ := Ctx.Derives.collect (f := fun p => p.openOptional v.toTerm?)
+    (ps := (cap.closeTy a).assume) (fun p hp => hv.assume_optional p hp)
+  refine ⟨vs ++ ws, hvs.append hws, fun p hp => ?_⟩
+  have hold : ∀ {x}, Entails [] (Ctx.scope P [] vs).closedPart [] [] x →
+      Entails [] (Ctx.scope P [] (vs ++ ws)).closedPart [] [] x :=
+    fun h => h.mono_scopeLe (Ctx.scope_mono_claims fun _ hy => List.mem_append_left _ hy).closedPart
   rcases List.mem_append.mp hp with hp | hp
   · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q, hq, rfl⟩
     · rw [Capture.bind_extend_assume]
-      exact hv.assume_optional _ (Ty.assume_bind a (valEnv cap.env) (by intro i; simp [valEnv, Ty.Ordinary,Ty.core]) p hp)
+      exact (hnew _ (Ty.assume_bind a (valEnv cap.env) (by intro i; simp [valEnv, Ty.Ordinary,Ty.core]) p hp)).mono_scopeLe
+        (Ctx.scope_mono_claims fun _ hy => List.mem_append_right _ hy).closedPart
     · rw [Capture.bind_extend_lift]
-      exact hf q (List.mem_append_left _ hq)
+      exact hold (hf q (List.mem_append_left _ hq))
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
     rw [Capture.bind_extend_lift]
-    exact hf q (List.mem_append_right _ hq)
+    exact hold (hf q (List.mem_append_right _ hq))
 
 theorem CaptureOk.facts_extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R Γ Φ cap)
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a)) :
-    ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
-      Entails [] .empty [] [] (predBind (valEnv (cap.extend v).env).values p) := by
+    ∃ W, VClaims.Justified P B [] [] [] W ∧ ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
+      Entails [] (Ctx.scope P [] W).closedPart [] [] (predBind (valEnv (cap.extend v).env).values p) := by
   cases h with
-  | mk _ _ _ _ _ _ _ hf => exact Capture.facts_extend (fun p hp => (hf p hp).stripScope_nil) hv
+  | mk _ _ _ _ _ _ _ hf hvs hdc => exact Capture.facts_extend ⟨hvs, hdc⟩ hf hv
 
 end
 end Benitoite.Release.Refinement

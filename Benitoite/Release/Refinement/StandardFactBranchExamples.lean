@@ -37,7 +37,8 @@ theorem length_le (P : Program) :
 theorem length_without_positive_rejected (P : Program) :
     ¬ Ty.LeQ P [] A lengthContext [] lengthSource lengthTarget := by
   intro h
-  have he := h.assume_nil nonemptyPredicate (by
+  obtain ⟨_, _, has⟩ := h.assume
+  have he := has nonemptyPredicate (by
     simp [lengthTarget,nonemptyType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,nonemptyPredicate])
   let η : ObservationEnvModel := fun i => if i = 0 then some (.listValue []) else some (.integer 0)
   have facts : ∀ p ∈ lengthSource.assume ++ (lengthContext.facts ++ []).map Pred.lift,
@@ -104,6 +105,7 @@ theorem false_body_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
   intro h
   have he := (h.ret_value rfl).facts (t := .var 0) rfl notTrue (by
     simp [falseType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,notTrue])
+  obtain ⟨_, _, he⟩ := he
   have bad := he.sound_sorted (ι := SymbolModel.empty) (fun _ => some (.boolean true))
     (ObservationEnvModel.wellSorted_of_check (by decide)) (by
     intro p hp

@@ -915,7 +915,7 @@ theorem typed_map_components {P B Ψ Q a b v}
   · intro x hx
     exact HasTypeVQ.V_Sub₀ (.V_Normal (hk.member hx)) (.convert (by simpa only [Ty.norm_idem] using equal)) ha.wf ha.sorted ha.declared
   · intro x hx
-    exact HasTypeVQ.V_Sub₀ (hv.member hx) (.trans le (.convert (Ty.norm_idem b))) hb.wf hb.sorted hb.declared
+    exact HasTypeVQ.V_SubS (hv.member hx) (le.trans_le (.convert (Ty.norm_idem b))) hb.wf hb.sorted hb.declared
 
 theorem typed_set_components {P B Ψ Q a v}
     (typed : HasTypeVQ P B Ψ Q [] [] [] v (.set a)) (ha : Ty.Annotation P [] [] a) :

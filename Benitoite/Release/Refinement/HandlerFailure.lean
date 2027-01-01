@@ -28,7 +28,7 @@ theorem ContTy.fail_input {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2 E'}
       (cap.closeTy Es).norm = E'.norm := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ _ ih => exact ih he hn hf
+  | K_Sub _ _ _ _ ih => exact ih he hn hf
   | K_Let _ _ _ _ _ ih | K_Mark _ _ ih | K_Update _ _ _ ih | K_Release _ _ _ _ _ ih | K_Drop _ _ _ ih =>
     cases k1 with
     | nil => cases he
@@ -72,9 +72,9 @@ theorem ContTy.split_fail {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2}
       ContTy P B σ Ψ Rh et k2 t b Eb Re ∧ Eff.Covers [] [] et ec ∧ Eff.Sub (.mk et.atoms ec.fails) et := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ hl ih =>
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,ec,et,Rh,h1,h2,h3,h4⟩ := ih he
-    exact ⟨t,ec,et,Rh,.K_Sub₀ h1 hl,h2,h3,h4⟩
+    exact ⟨t,ec,et,Rh,.K_Sub h1 hl hvs hsub,h2,h3,h4⟩
   | K_Let hq had ha hs _ ih =>
     cases k1 with
     | nil => cases he

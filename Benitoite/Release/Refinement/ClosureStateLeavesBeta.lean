@@ -119,7 +119,7 @@ theorem StateTyR.lambda_beta_all {P B σ Eb A q k μ f runtime body vs}
         exact ⟨t,u,ha,hu,rel,hr,hb⟩)
   have hdst := hbody.apply_all hP hPB hB hs hargs hg
   obtain ⟨hdst,hsub⟩ := hdst.widen_atoms (he.covers.trans hcov)
-  have hcont := (ContTy.K_Sub₀ hk hle).markPush hargs.resultAnnotation
+  have hcont := (ContTy.K_SubS hk hle).markPush hargs.resultAnnotation
   have had' := Closure.view_adequate had
   rw [hv] at had'
   have hfc := hcode.read_values f (by simp [Comp.readValues])
@@ -176,19 +176,19 @@ theorem ContTy.let_inv {P B σ Ψ R ε frames a b Eb Re}
     ∀ n k, frames = .letF n :: k →
       ∃ x c e1, ClosureTy P B Ψ [x] (R.map (Ty.shiftV 1 0)) n
         (c.shiftV 1 0) (Eff.shiftV 1 0 e1) ∧ n.Adequate σ ∧
-        Ty.Annotation P [] [] x ∧ Ty.LeQ P [] .empty [] [] a x ∧ Eff.Sub e1 ε ∧
+        Ty.Annotation P [] [] x ∧ Ty.ScopedLe P B [] [] [] a x ∧ Eff.Sub e1 ε ∧
         ContTy P B σ Ψ R ε k c b Eb Re := by
   match h with
-  | .K_Let hq had ha he hk => intro n k hh; cases hh; exact ⟨_,_,_,hq,had,ha,.refl,he,hk⟩
-  | .K_Sub hk hl =>
+  | .K_Let hq had ha he hk => intro n k hh; cases hh; exact ⟨_,_,_,hq,had,ha,.ofLe .refl,he,hk⟩
+  | .K_Sub hk hl hvs hsub =>
     intro n k hh
     obtain ⟨x,c,e1,hq,had,ha,hax,he,hk⟩ := hk.let_inv n k hh
-    exact ⟨x,c,e1,hq,had,ha,.trans hl hax,he,hk⟩
+    exact ⟨x,c,e1,hq,had,ha,(Ty.ScopedLe.intro hl hvs hsub).trans hax,he,hk⟩
   | .K_Empty .. | .K_Mark .. | .K_Update .. | .K_Release .. | .K_Handle .. |
     .K_Handle_Fail .. | .K_Drop .. | .K_Guard .. => intro n k hh; cases hh
 termination_by structural h
 
-theorem StateTyR.let_step {P B σ Eb A q k μ m n}
+theorem StateTyR.let_step {P B σ Eb A q k μ m n} (hA : Builtins.ValueAssumptions P B)
     (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .letIn m n) :
     Step P B σ (.run q k μ) none
       (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) ∧
@@ -200,7 +200,7 @@ theorem StateTyR.let_step {P B σ Eb A q k μ m n}
     case letIn m0 n0 =>
       cases hv
       have hback : (Closure.mk cap n).Adequate σ := ⟨had.1,had.2.2⟩
-      obtain ⟨a',e',hfront,he',hcont⟩ := e_let_post hs.wf hs.sorted hs.declared hq he hk rfl hback
+      obtain ⟨a',e',hfront,he',hcont⟩ := e_let_post hA hs.wf hs.sorted hs.declared hq he hk rfl hback
       refine ⟨.E_Let rfl,⟨Ψ,R,a',b,ε,e',hs,hfront,he',hcont,?_,?_,?_,hμc,?_⟩⟩
       · exact ⟨had.1,had.2.1⟩
       · exact ⟨hclosed.1,hclosed.2.1⟩
@@ -215,13 +215,13 @@ theorem StateTyR.let_step {P B σ Eb A q k μ m n}
     all_goals (simp only [Closure.view,Closure.code] at hv; injection hv)
 
 /-- 結果型を固定した `StateTyR.let_step` から、結果型を存在量化した形を得る。 -/
-theorem StateTyE.let_step {P B σ Eb q k μ m n}
+theorem StateTyE.let_step {P B σ Eb q k μ m n} (hA : Builtins.ValueAssumptions P B)
     (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .letIn m n) :
     Step P B σ (.run q k μ) none
       (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) ∧
     StateTyE P B σ Eb (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) := by
   obtain ⟨A, h⟩ := h.exists_result
-  exact And.imp (fun x => x) StateTyR.toE (StateTyR.let_step h hv)
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.let_step hA h hv)
 
 theorem ContTy.apply_let {P B σ Ψ μ R ε k a b Eb q v}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)
@@ -231,7 +231,7 @@ theorem ContTy.apply_let {P B σ Ψ μ R ε k a b Eb q v}
     ∃ c e1, ClosureTy P B Ψ [] R (q.apply [v]) c e1 ∧ Eff.Sub e1 ε ∧
       ContTy P B σ Ψ R ε k c b Eb none ∧ q.Adequate σ := by
   obtain ⟨x,c,e1,hq,had,hx,hax,he,hkt⟩ := hk.let_inv q k rfl
-  have hvx := HasTypeVQ.V_Sub₀ hv hax hx.wf hx.sorted hx.declared
+  have hvx := HasTypeVQ.V_SubS hv hax hx.wf hx.sorted hx.declared
   have hdst := hq.apply_all hP hPB hB hs (.cons hvx .nil)
     (by intro w hw; cases List.mem_singleton.mp hw; exact hg)
   have hRwf := hk.return_wf rfl

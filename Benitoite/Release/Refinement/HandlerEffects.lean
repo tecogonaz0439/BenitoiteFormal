@@ -30,7 +30,7 @@ theorem ContTy.state_end {P B σ Ψ R ε k a b Eb Re} (hN : NoStateHandled P B)
   induction h with
   | K_Empty he _ => exact he.1 _ hs
   | K_Let _ _ _ _ _ ih | K_Mark _ _ ih | K_Update _ _ _ ih | K_Release _ _ _ _ _ ih | K_Drop _ _ _ ih => exact ih hs
-  | K_Sub _ _ ih => exact ih hs
+  | K_Sub _ _ _ _ ih => exact ih hs
   | K_Handle ht hc hb _ _ _ _ _ _ _ _ _ _ ih =>
     rcases union_mem (hb.1 _ hs) with h | h
     · exact ih (covers_state hc h)
@@ -51,7 +51,7 @@ theorem ContTy.prepend_releases {P B σ Ψ R0 e0 saved a0 t ec r} (hN : NoStateH
   | K_Handle _ _ _ _ _ _ _ _ _ _ _ _ _ ih => simpa [releases] using ih hc
   | K_Handle_Fail _ _ _ _ _ _ _ _ _ _ _ _ _ ih => simpa [releases] using ih hc
   | K_Guard _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ih => simpa [releases] using ih hc
-  | K_Sub _ _ ih => exact ih hc
+  | K_Sub _ _ _ _ ih => exact ih hc
   | K_Release hv had hr hm ht ih =>
     exact .K_Release hv had hr (hc (ContTy.state_end hN ht hm)) (ih hc)
   | K_Drop hl hcond ht ih =>

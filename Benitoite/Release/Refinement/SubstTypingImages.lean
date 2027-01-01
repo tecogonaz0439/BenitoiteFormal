@@ -54,22 +54,6 @@ theorem TypedImages.declaration {P B store Q C Γ Δ Ξ σ}
     exact (h i a hi ho).observation_declared ht
   · exact DataImages.ofTyped σ h
 
-theorem TypedImages.transport {P B store Q C Γ Δ Ξ σ Φ}
-    (h : TypedImages P B store Q C Γ Δ Ξ σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
-    Transport (valEnv σ) Γ Φ Δ Ξ := by
-  refine ⟨h.values, h.references, (by intro i; simp [valEnv]), ?_, valEnv_allSigs _ σ⟩
-  intro p hp
-  rcases List.mem_append.mp hp with hp | hp
-  · obtain ⟨i, a, q, hi, hq, rfl⟩ := Ctx.mem_facts.mp hp
-    have ht := h i a hi (Ty.assume_ordinary hq)
-    have he := ht.assume_optional (predBind (upValues (valEnv σ).values) q)
-      (Ty.assume_bind a (valEnv σ) (by intro i; simp [valEnv, Ordinary, Ty.core]) q hq)
-    change Entails [] .empty _ _ (predBind (valEnv σ).values (q.openOptional (some (.var i))))
-    rw [predBind_open_optional]
-    exact he
-  · exact hf p hp
-
 theorem SubstOk.observations {P B store Q C Γ Φ Δ Ξ R σ}
     (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ) :
     Term.ImagesSorted Γ Δ (valEnv σ).values := h.images.values
@@ -81,12 +65,6 @@ theorem SubstOk.references {P B store Q C Γ Φ Δ Ξ R σ}
 theorem SubstOk.declaration {P B store Q C Γ Φ Δ Ξ R σ}
     (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ) :
     DeclarationImages P C Γ Δ (valEnv σ).values := h.images.declaration
-
-/-- Γ の事実は型付き像から導き、Φ の像の空の範囲の導出とは別に渡す。 -/
-theorem SubstOk.transport {P B store Q C Γ Φ Δ Ξ R σ}
-    (h : SubstOk P B store Q C Γ Φ Δ Ξ R σ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
-    Transport (valEnv σ) Γ Φ Δ Ξ := h.images.transport hf
 
 theorem TypedImages.hide {P B store Q C Γ Δ Ξ σ}
     (h : TypedImages P B store Q C Γ Δ Ξ σ) (hA : Builtins.ValueAssumptions P B) (hstore : StoreTy.WF store)

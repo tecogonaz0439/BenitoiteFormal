@@ -100,7 +100,8 @@ theorem common_formed {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Decla
     · intro i a hi; cases hi
   have reg : CaptureContextRegular P [] [some (.fn [] [] (.base .unit) Eff.empty)] := by
     simpa [Ctx.extend,Ty.shiftV,shiftVTys,Eff.shiftV,Eff.empty] using empty.extend ann
-  exact (formed_contrast P B Ψ).1.app_tel rfl hw hs hd reg
+  obtain ⟨t,a,e,hf,args,⟨_,_,le⟩,cov⟩ := (formed_contrast P B Ψ).1.app_tel rfl hw hs hd reg
+  exact ⟨t,a,e,hf,args,le.stripScope_nil,cov⟩
 
 /-- 無条件の直接逆転は反例にも適用でき、形成付き共通化は区別される。 -/
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
@@ -109,9 +110,9 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
       HasTypeVsQ P B Ψ Qempty [] context [] [] ps ∧
       Ty.LeQ P [] .empty context [] r (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
   refine ⟨context_not_regular P,context_not_wf,?_⟩
-  rcases (source P B Ψ).inv_app rfl with direct | ⟨t,a,e,_,args,le,_⟩
-  · exact direct
-  · exact False.elim (no_telescope P B Ψ ⟨t,a,e,args,le⟩)
+  rcases (source P B Ψ).inv_app rfl with ⟨ns,ps,r,e,hf,hs,⟨_,_,le⟩,cov⟩ | ⟨t,a,e,_,args,⟨_,_,le⟩,_⟩
+  · exact ⟨ns,ps,r,e,hf,hs,le.stripScope_nil,cov⟩
+  · exact False.elim (no_telescope P B Ψ ⟨t,a,e,args,le.stripScope_nil⟩)
 
 /-- 正側の同じ入力が共通化を通ることと、反例の無条件共通化の否定を並べる。 -/
 example {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ) :

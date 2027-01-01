@@ -223,7 +223,7 @@ private theorem builder_apply_total {P B Ψ kind c op args}
     · obtain ⟨vs,b',rfl,heach,hle⟩ := hv.canonical_list (a := .base .string) rfl
       have hann : Ty.Annotation P [] [] (.base .string) := ⟨trivial,trivial,trivial⟩
       obtain ⟨t,ht⟩ := join_total (vs := vs) (fun w hw =>
-        string_value (.V_Sub₀ (heach.member hw) hle hann.wf hann.sorted hann.declared)
+        string_value (.V_SubS (heach.member hw) hle hann.wf hann.sorted hann.declared)
           (by simp [Ty.norm,Ty.core]))
       exact ⟨_,by simp only [builderApply,ht,Option.map_some]; exact rfl⟩
     · obtain ⟨ws,b',rfl,_,_⟩ := hv.canonical_list rfl

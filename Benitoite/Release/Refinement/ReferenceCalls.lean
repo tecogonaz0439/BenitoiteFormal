@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.ReferenceStore
 import Benitoite.Release.Refinement.ConstraintAssumptions
+import Benitoite.Release.Refinement.ScopedLe
 
 /-! # 参照の呼出しが使う引数列の逆転 -/
 namespace Benitoite.Release.Refinement
@@ -135,36 +136,38 @@ theorem TelClosure.done_outputs {P Γ Φ a e u}
     (h : TelClosure P L A Γ Φ (.done a e) u) :
     ∃ b f, u = .done b f ∧ Ty.LeQ P L A Γ Φ a b ∧ Eff.Covers Γ Φ f e := done_inv h
 
+/-- 依存列の関係を実引数の列で引き戻す。関係の範囲の主張の列は、実引数を一つ開くごとに、その値の自己の主張と
+事実の列を足した列へ移す（`TelClosure.openScoped`）。 -/
 theorem HasTypeTelArgsQ.pullback {P B Ψ ws t u a e}
     (ht : Ty.Annotation P [] [] (.dependentFn t))
-    (hr : TelClosure P [] .empty [] [] t u)
+    (hr : TelClosure.Scoped P B [] [] [] t u)
     (ha : HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws u a e) :
     ∃ b f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws t b f ∧
-      Ty.LeQ P [] .empty [] [] b a ∧ Eff.Covers [] [] e f := by
-  induction ws generalizing t u a e with
+      Ty.ScopedLe P B [] [] [] b a ∧ Eff.Covers [] [] e f := by
+  obtain ⟨vs,hvs,hr⟩ := hr
+  induction ws generalizing t u a e vs with
   | nil =>
     cases t with
     | param n x t => obtain ⟨_,_,_,rfl,_,_,_⟩ := param_inv hr; cases ha
     | done r f =>
       obtain ⟨_,_,rfl,hle,hcov⟩ := done_inv hr
       cases ha
-      exact ⟨r,f,.done ht,hle,hcov⟩
-  | cons v vs ih =>
+      exact ⟨r,f,.done ht,⟨vs,hvs,hle⟩,hcov⟩
+  | cons v ws ih =>
     cases t with
     | done r f => obtain ⟨_,_,rfl,_,_⟩ := done_inv hr; cases ha
     | param n x t =>
-      obtain ⟨y,u,_,rfl,hyx,_,htu⟩ := param_inv hr
+      obtain ⟨y,u,cs,rfl,hyx,hcs,htu⟩ := param_inv hr
       cases ha with
       | param hy hv hs =>
         have hx : Ty.Annotation P [] [] x := ⟨ht.wf.1,ht.sorted.1,ht.declared.1⟩
-        have hvx := HasTypeVQ.V_Sub₀ hv hyx hx.wf hx.sorted hx.declared
+        have hvx := HasTypeVQ.V_Sub hv hyx hx.wf hx.sorted hx.declared hvs.1 hvs.2
         have htr : Ty.Annotation P [] (Ctx.extend [] x) (.dependentFn t) :=
           ⟨by simpa [Ty.WF,Ctx.extend] using ht.wf.2,ht.sorted.2,ht.declared.2⟩
         have ht' := (SubstOk.openValue (R := none) hvx hx (by simp [Ctx.WF])).telAnnotation htr
-        have hr' := (htu.toScope_nil (B := .empty)).bind (valEnv (openValue v))
-          ((SubstOk.openValue (R := none) hv hy (by simp [Ctx.WF])).transport (by simp)) (ScopeLe.refl _)
-        rw [valEnv_openValue] at ht' hr'
-        obtain ⟨b,f,hb,hle,hcov⟩ := ih ht' hr' hs
+        obtain ⟨W,hW,hr'⟩ := htu.openScoped hy hvs hcs hv
+        rw [valEnv_openValue] at ht'
+        obtain ⟨b,f,hb,hle,hcov⟩ := ih ht' hs W hW hr'
         exact ⟨b,f,.param hx hvx hb,hle,hcov⟩
 
 private theorem toTel_annotation {P ns ps r e}
@@ -255,7 +258,7 @@ private theorem prim_inv {P B Ψ Q C Γ Φ v T b ts es rs}
     ∃ s u, B.sig b = some s ∧ B.RangeAdmissible b s rs ∧
       PrimitiveAdmissible C Γ.length s Q ts es ∧
       SignatureInstance P C Γ (Tel.instR rs s.tel) (s.tparams.map TParamDecl.kind) ts es ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel (Tel.instR rs s.tel) ts es) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel (Tel.instR rs s.tel) ts es) u := by
   match h with
   | .V_Prim (rs := args) hs hr hn ha hi =>
     obtain ⟨rfl,rfl,rfl,he⟩ := Val.prim.inj hv
@@ -266,11 +269,11 @@ private theorem prim_inv {P B Ψ Q C Γ Φ v T b ts es rs}
     obtain ⟨s,u,hs,hr,ha,hi,hu,ht⟩ := prim_inv hh hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
-    exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans ht'⟩
-  | .V_Sub hh hl _ _ _ _ _ =>
+    exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans_closure ht'⟩
+  | .V_Sub hh hl _ _ _ hvs hsub =>
     obtain ⟨s,u,hs,hr,ha,hi,hu,ht⟩ := prim_inv hh hv
     obtain ⟨w,hw,ht'⟩ := hl.fnCore hu
-    exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans ht'.stripScope_nil⟩
+    exact ⟨s,w,hs,hr,ha,hi,hw,ht.trans ⟨_, ⟨hvs, hsub⟩, ht'⟩⟩
   | .V_Refine hh .. =>
     obtain ⟨s,u,hs,hr,ha,hi,hu,ht⟩ := prim_inv hh hv
     exact ⟨s,u,hs,hr,ha,hi,hu,ht⟩
@@ -296,7 +299,7 @@ private theorem primitive_call_aux {P B Ψ Q C Γ Φ R code a e L b ts es rs ws 
     (hg : ∀ v ∈ ws, v.Ground)
     (hc : code = .app (.prim b ts es (List.map RangeIx.fixed rs)) ws) (hs : B.sig b = some s) :
     ∃ r f, BuiltinArgs P B Ψ b s (Ty.normTys ts) (es.map Eff.norm) rs ws r f ∧
-      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f := by
+      Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e f := by
   match h with
   | .C_DependentApp hv ha =>
     subst Q C Γ Φ
@@ -315,21 +318,21 @@ private theorem primitive_call_aux {P B Ψ Q C Γ Φ R code a e L b ts es rs ws 
     have hargs := vs_toTel (prim_annotation hv rfl) ha
     rw [←Tel.norm_toTel] at hargs
     obtain ⟨r,f,ha',hle,hcov⟩ := hargs.pullback hi.result
-      (.tail ht (TelLe.of_norm_eq (Tel.norm_idem _).symm))
+      (ht.trans_closure (.tail .refl (TelLe.of_norm_eq (Tel.norm_idem _).symm)))
     exact ⟨r,f,.normalized had hr hi ha' hg,
-      .trans hle (.convert (Ty.norm_idem _)),
+      hle.trans_le (.convert (Ty.norm_idem _)),
       Eff.covers_norm_left.mp hcov⟩
-  | .C_Sub hh hl he _ _ _ _ _ =>
+  | .C_Sub hh hl he _ _ _ hvs hsub =>
     obtain ⟨r,f,ha,hle,hcov⟩ := primitive_call_aux hh hQ hC hΓ hΦ hg hc hs
     subst Q C Γ Φ
-    exact ⟨r,f,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
+    exact ⟨r,f,ha,.trans hle ⟨_, ⟨hvs, hsub⟩, hl⟩,he.trans hcov⟩
   | .C_Eff hh he =>
     obtain ⟨r,f,ha,hle,hcov⟩ := primitive_call_aux hh hQ hC hΓ hΦ hg hc hs
     subst Q C Γ Φ
     exact ⟨r,f,ha,hle,he.trans hcov⟩
   | .C_Normal hh =>
     obtain ⟨r,f,ha,hle,hcov⟩ := primitive_call_aux hh hQ hC hΓ hΦ hg hc hs
-    exact ⟨r,f,ha,.trans hle (.convert (Ty.norm_idem _).symm),hcov⟩
+    exact ⟨r,f,ha,hle.trans_le (.convert (Ty.norm_idem _).symm),hcov⟩
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
     .C_Match .. | .C_Lazy .. | .C_Escape .. | .C_Use .. | .C_Handle .. | .C_Handle_Fail .. |
     .C_Resume .. | .C_ResumeL .. | .C_ResumeNorm .. | .C_ResumeLNorm .. | .C_Meth .. | .C_MethR .. |
@@ -341,7 +344,7 @@ theorem HasTypeCQ.primitive_call {P B Ψ R code a e L b ts es rs ws s}
     (hg : ∀ v ∈ ws, v.Ground)
     (hc : code = .app (.prim b ts es (List.map RangeIx.fixed rs)) ws) (hs : B.sig b = some s) :
     ∃ r f, BuiltinArgs P B Ψ b s (Ty.normTys ts) (es.map Eff.norm) rs ws r f ∧
-      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f :=
+      Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e f :=
   primitive_call_aux h rfl rfl rfl rfl hg hc hs
 
 private theorem primitive_annotation {P B Ψ Q C Γ Φ R code a e L b ts es rs ws}
@@ -383,7 +386,7 @@ theorem ClosureTy.pure_primitive {P B Ψ R a e b ts es rs ws s}
     (h : ClosureTy P B Ψ [] R (Closure.pure (.app (.prim b ts es (List.map RangeIx.fixed rs)) ws)) a e)
     (hg : ∀ v ∈ ws, v.Ground) (hs : B.sig b = some s) :
     ∃ r f, BuiltinArgs P B Ψ b s (Ty.normTys ts) (es.map Eff.norm) rs ws r f ∧
-      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e f := by
+      Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e f := by
   obtain ⟨cap,Γ,Φ,Rs,code0,as,es0,L,ρ,hq,hcap,hbody,hL,hR,ha,he,hr⟩ := h.open_zero
   have hc : cap = Capture.empty := (Closure.mk.inj hq).1.symm
   subst cap
@@ -410,7 +413,7 @@ theorem ClosureTy.pure_primitive {P B Ψ R a e b ts es rs ws s}
   have hae : Capture.empty.closeTy as = as.norm := Ty.subst_values_of_wf_zero han.wf _
   rw [hae] at ha
   subst a
-  refine ⟨r,f,hargs,.trans hle (.convert (Ty.norm_idem _).symm),?_⟩
+  refine ⟨r,f,hargs,hle.trans_le (.convert (Ty.norm_idem _).symm),?_⟩
   have hh := hcov.bind (Δ := []) (Ψ := []) (valEnv Capture.empty.env)
   have hf : Eff.bind (valEnv Capture.empty.env) f = f :=
     Eff.subst_values_of_wf_zero hargs.effect.1 hargs.effect.2 _

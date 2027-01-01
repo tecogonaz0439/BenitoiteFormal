@@ -47,11 +47,14 @@ theorem HasTypeCQ.ite_branch {P B Ψ Q C Γ Φ R code a e L v m n}
   | .C_If hv ht hm hn =>
     cases hc
     exact ⟨_,hv,ht,by cases b; exact hn; exact hm⟩
-  | .C_Sub hb hl he hw hs hd _ _ =>
+  | .C_Sub hb hl he hw hs hd hvs hdc =>
     obtain ⟨t,hv,ht,hb⟩ := hb.ite_branch hc b
-    refine ⟨t,hv,ht,.C_Sub₀ hb ?_ ?_ hw hs hd⟩
-    · exact hl.stripScope_nil.weaken_conditions (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ hp)))
-    · exact he
+    refine ⟨t,hv,ht,.C_SubS hb (Ty.ScopedLe.weaken_mem ⟨_, ⟨hvs, hdc⟩, hl⟩ ?_) he hw hs hd⟩
+    intro q hq
+    simp only [List.mem_append, List.mem_cons] at hq ⊢
+    rcases hq with h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inr h)
   | .C_Eff hb he =>
     obtain ⟨t,hv,ht,hb⟩ := hb.ite_branch hc b
     exact ⟨t,hv,ht,.C_Eff hb (he)⟩

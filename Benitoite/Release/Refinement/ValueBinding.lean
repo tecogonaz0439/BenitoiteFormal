@@ -272,7 +272,7 @@ theorem Ty.subst_shiftV_closed {nt a} (hw : Ty.WF 0 nt 0 a) (ts : List Ty) (k c 
 theorem HasTypeVQ.subst_lam {P B store Q C Γ Φ Δ Ξ ns ps body r e σ ρ}
     (hw : Ty.WF 0 C.length Γ.length (.fn ns ps r e))
     (hs : Ty.Sorted Γ (.fn ns ps r e))
-    (ht : Transport (valEnv σ) Γ Φ Δ Ξ)
+    (ht : TransportCore (valEnv σ) Γ Φ Δ Ξ)
     (hd : Ty.Declared P C Γ (.fn ns ps r e))
     (hdi : DeclarationImages P C Γ Δ (valEnv σ).values)
     (hb : HasTypeCQ P B (hideBuilders store) Q C
@@ -287,7 +287,8 @@ theorem HasTypeVQ.subst_lam {P B store Q C Γ Φ Δ Ξ ns ps body r e σ ρ}
   refine .V_Lam ?_ ?_ ?_ ?_ ?_
   · simpa only [NamesWF, List.length_map] using hw.1
   · simpa only [valEnv_valuesOnly, Ty.bind_fn, substTyValues_eq_bind] using
-      Ty.wf_bind_values hw hs.references (valEnv σ).values ht.imageWF
+      Ty.wf_bind_values hw hs.references (valEnv σ).values
+        (fun i a hi ho t ht' => Term.references_wf (ht.references i a hi ho t ht'))
   · simpa only [valEnv_valuesOnly, Ty.bind_fn, substTyValues_eq_bind] using
       Ty.sorted_bind_values hs (valEnv σ).values ht.values ht.references
   · simpa only [List.length_map, substTyValues, substEffValues] using hb

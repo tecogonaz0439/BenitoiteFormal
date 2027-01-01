@@ -188,6 +188,7 @@ theorem embedContTy {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
     {Re : Option Benitoite.Release.Ty}
     {h : Benitoite.Release.ContTy P0 B0 Ψ R e k a b out Re}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
+    (hA : Builtins.ValueAssumptions (embedProgramWithKinds K P0) B)
     (input : LegacyContInput K P0 B0 B Ψ h) :
     ContTy (embedProgramWithKinds K P0) B σ (embedStoreTy Ψ)
       (R.map embedTy) (embedEff e) (embedCont k) (embedTy a) (embedTy b)
@@ -288,7 +289,7 @@ theorem embedContTy {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
         Ty.packRefinements,Ty.refinementPredicates,Pred.conjuncts,predBind]
     rw [hboolclose,htype,heff] at hgb
     have hmatch := embedHasTypeCQ K [] wf tables code.1 []
-    obtain ⟨t,obs,hv,ho,harm,hx⟩ := hmatch.match_arms rfl
+    obtain ⟨t,obs,hv,ho,harm,hx⟩ := hmatch.match_arms hA rfl
     simpa only [embedCont,List.map_cons,embedFrame,embedHeldVal,Closure.pure,embedTy,legacy_empty,Option.map_none] using
       ContTy.K_Guard (CaptureOk.empty _ _ _ _) hv ho harm (CaptureLocals.empty _ _ _)
       (Arm.resolveLocalsList_id _).symm (fun r he => (hr r he).1.declared) hx rfl hR htype heff
@@ -331,6 +332,7 @@ private theorem legacy_store_formation {K P0 Ψ}
 private theorem legacy_cont_closed {K P0 B0 B Ψ R e k a b out Re}
     {h : Benitoite.Release.ContTy P0 B0 Ψ R e k a b out Re}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
+    (hA : Builtins.ValueAssumptions (embedProgramWithKinds K P0) B)
     (input : LegacyContInput K P0 B0 B Ψ h) : (embedCont k).Closed := by
   induction input with
   | empty => simp [embedCont,Cont.Closed]
@@ -353,7 +355,7 @@ private theorem legacy_cont_closed {K P0 B0 B Ψ R e k a b out Re}
     · exact ih _ hf
   | @guard R e v arms next m k a b out Re e1 ht hs hp hm hk reg code body tail ih =>
     have hmatch := embedHasTypeCQ K [] wf tables code.1 []
-    obtain ⟨t,obs,hv,ho,harm,hx⟩ := hmatch.match_arms rfl
+    obtain ⟨t,obs,hv,ho,harm,hx⟩ := hmatch.match_arms hA rfl
     intro f hf; rcases List.mem_cons.mp hf with rfl | hf
     · exact ⟨hv.close_ground (CaptureOk.empty _ _ _ none) rfl (by trivial) code.2.1,
         trivial,code.2.2,trivial,body.2⟩
@@ -362,6 +364,7 @@ private theorem legacy_cont_closed {K P0 B0 B Ψ R e k a b out Re}
 
 private theorem legacy_cell {K P0 B0 B Ψ l c} {σ : PathEnv}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
+    (hA : Builtins.ValueAssumptions (embedProgramWithKinds K P0) B)
     (input : LegacyCellInput K P0 B0 B Ψ l c) :
     CellOk (embedProgramWithKinds K P0) B σ (embedStoreTy Ψ) l (embedCell c) ∧ (embedCell c).Closed := by
   cases c with
@@ -388,7 +391,7 @@ private theorem legacy_cell {K P0 B0 B Ψ l c} {σ : PathEnv}
       obtain ⟨k1,cs,rfl⟩ := he
       exact ⟨embedCont k1,Capture.empty,embedClauses cs,by simp [embedCont,embedFrame]⟩
     exact ⟨⟨embedTy b,embedTy t,embedEff e,R.map embedTy,by simp [embedStoreTy,hl,embedLocTy],hend,
-      R'.map embedTy,embedEff e',embedContTy wf tables hi⟩,legacy_cont_closed wf tables hi⟩
+      R'.map embedTy,embedEff e',embedContTy wf tables hA hi⟩,legacy_cont_closed wf tables hA hi⟩
   | used =>
     obtain ⟨b,t,e,R,hl⟩ := input
     exact ⟨⟨embedTy b,embedTy t,embedEff e,R.map embedTy,by simp [embedStoreTy,hl,embedLocTy]⟩,trivial⟩
@@ -417,6 +420,7 @@ theorem embedStoreOk {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
     {B0 : Benitoite.Release.Builtins} {B : Builtins} {σ : PathEnv}
     {Ψ : Benitoite.Release.StoreTy} {μ : Benitoite.Release.Store}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
+    (hA : Builtins.ValueAssumptions (embedProgramWithKinds K P0) B)
     (input : LegacyStoreInput K P0 B0 B Ψ μ) :
     StoreOk (embedProgramWithKinds K P0) B σ (embedStoreTy Ψ) (embedStore μ) := by
   have formed := legacy_store_formation input.2.1
@@ -428,19 +432,21 @@ theorem embedStoreOk {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
     exact hd (by cases hμ : μ l <;> simp_all [embedStore])
   · intro l c hc
     obtain ⟨old,ho,rfl⟩ := Option.map_eq_some_iff.mp hc
-    exact (legacy_cell wf tables (input.2.2 l old ho)).1
+    exact (legacy_cell wf tables hA (input.2.2 l old ho)).1
 
 private theorem legacy_store_closed {K P0 B0 B Ψ μ}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
+    (hA : Builtins.ValueAssumptions (embedProgramWithKinds K P0) B)
     (input : LegacyStoreInput K P0 B0 B Ψ μ) : (embedStore μ).Closed := by
   intro l c hc
   obtain ⟨old,ho,rfl⟩ := Option.map_eq_some_iff.mp hc
-  exact (legacy_cell (σ := ⟨[],[],[],none,none,none⟩) wf tables (input.2.2 l old ho)).2
+  exact (legacy_cell (σ := ⟨[],[],[],none,none,none⟩) wf tables hA (input.2.2 l old ho)).2
 
 theorem embedStateTyE {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
     {B0 : Benitoite.Release.Builtins} {B : Builtins} {σ : PathEnv}
     {Eb : Benitoite.Release.Eff} {s : Benitoite.Release.State}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
+    (hA : Builtins.ValueAssumptions (embedProgramWithKinds K P0) B)
     (input : LegacyStateInput K P0 B0 B Eb s) :
     StateTyE (embedProgramWithKinds K P0) B σ (embedEff Eb) (embedState s) := by
   have ranges := legacy_state_ranges input
@@ -453,8 +459,8 @@ theorem embedStateTyE {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
     have hq := ClosureTy.pure (by simpa only [legacyTypeCtx,embedTParamsWithKinds,List.zip_nil_left,List.map_nil] using ht)
       ha (fun r he => ⟨(hr r he).1.wf,(hr r he).1.declared⟩) (legacy_normal ha.wf.1) (fun r he => (hr r he).2)
     exact ⟨embedStoreTy Ψ,R.map embedTy,embedTy a,embedTy b,embedEff e,embedEff e1,
-      embedStoreOk wf tables store,hq,legacy_eff_sub sub,embedContTy wf tables cont,
-      legacy_frame_adequate (.letF m) σ,⟨trivial,code.2⟩,legacy_cont_closed wf tables cont,legacy_store_closed wf tables store,ranges⟩
+      embedStoreOk wf tables hA store,hq,legacy_eff_sub sub,embedContTy wf tables hA cont,
+      legacy_frame_adequate (.letF m) σ,⟨trivial,code.2⟩,legacy_cont_closed wf tables hA cont,legacy_store_closed wf tables hA store,ranges⟩
   | matchRun v arms next k μ =>
     obtain ⟨Ψ,R,a,b,e,e1,hk,store,code,sub,cont,closed,kclosed,μclosed,hprefix⟩ := input
     have ha := legacy_closed_annotation code
@@ -462,16 +468,16 @@ theorem embedStateTyE {K : DeclarationKinds} {P0 : Benitoite.Release.Program}
     have ht := embedHasTypeCQ K [] wf tables code.1 []
     have hq := ClosureTy.pure (by simpa only [legacyTypeCtx,embedTParamsWithKinds,List.zip_nil_left,List.map_nil] using ht)
       ha (fun r he => ⟨(hr r he).1.wf,(hr r he).1.declared⟩) (legacy_normal ha.wf.1) (fun r he => (hr r he).2)
-    obtain ⟨t,obs,hv,ho,harm,hx⟩ := ht.match_arms rfl
+    obtain ⟨t,obs,hv,ho,harm,hx⟩ := ht.match_arms hA rfl
     exact ⟨embedStoreTy Ψ,R.map embedTy,embedTy a,embedTy b,embedEff e,embedEff e1,
-      embedStoreOk wf tables store,⟨embedVal v,rfl,hq⟩,legacy_eff_sub sub,embedContTy wf tables cont,
+      embedStoreOk wf tables hA store,⟨embedVal v,rfl,hq⟩,legacy_eff_sub sub,embedContTy wf tables hA cont,
       legacy_held_value_adequate v σ,trivial,legacy_prefix hprefix code.2.1,
       hv.close_ground (CaptureOk.empty _ _ _ none) rfl (by trivial) code.2.1,
-      legacy_arms_adequate arms σ,⟨trivial,code.2.2⟩,legacy_cont_closed wf tables cont,legacy_store_closed wf tables store,ranges⟩
+      legacy_arms_adequate arms σ,⟨trivial,code.2.2⟩,legacy_cont_closed wf tables hA cont,legacy_store_closed wf tables hA store,ranges⟩
   | error rs k μ | exit n rs k μ =>
     obtain ⟨Ψ,R,a,b,e,hk,store,cont,kclosed,μclosed⟩ := input
     exact ⟨embedStoreTy Ψ,R.map embedTy,embedTy a,embedTy b,embedEff e,
-      embedStoreOk wf tables store,embedContTy wf tables cont,legacy_cont_closed wf tables cont,legacy_store_closed wf tables store,ranges⟩
+      embedStoreOk wf tables hA store,embedContTy wf tables hA cont,legacy_cont_closed wf tables hA cont,legacy_store_closed wf tables hA store,ranges⟩
 
 end
 end Benitoite.Release.Refinement

@@ -14,7 +14,7 @@ private def annotationType (normal : Bool) (a : Ty) : Ty := if normal then a.nor
 private theorem constructor_ordinary {P B Ψ c tys vs cd ts}
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] (.con c tys vs) (.data cd.data ts))
     (hc : P.cons c = some cd) : ∀ a ∈ ts, a.Ordinary := by
-  obtain ⟨cd',hc',_,hk,_,_,us,he,hr⟩ := hv.inv_con rfl
+  obtain ⟨cd',hc',_,hk,_,_,us,he,_,_,hr⟩ := hv.inv_con rfl
   have eq := Option.some.inj (hc'.symm.trans hc)
   subst cd'
   have hu : us = Ty.normTys ts := (Ty.data.inj he).2.symm
@@ -56,9 +56,9 @@ mutual
       have hac : Ty.Annotation P [] [] (cap.closeTy a) := by
         have hh := hc.substOk.annotation ha0
         cases normal <;> simpa only [annotationType_false,annotationType_true,id_eq,substTyValues_norm_source,Capture.closeTy] using hh
-      have hl : Ty.LeQ P [] .empty [] [] (cap.closeTy (.refined a p)) (cap.closeTy a) :=
-        (Ty.LeQ.forget (Γ := Γ) (Φ := Φ) (A := .empty)).bind (valEnv cap.env) hc.transport (ScopeLe.empty _)
-      exact annotations_aux valid hc hp normal ha0 (.V_Sub₀ hv hl hac.wf hac.sorted hac.declared) hm
+      have hl : Ty.ScopedLe P B [] [] [] (cap.closeTy (.refined a p)) (cap.closeTy a) :=
+        hc.closeLe₀ (Ty.LeQ.forget (Γ := Γ) (Φ := Φ) (A := .empty))
+      exact annotations_aux valid hc hp normal ha0 (.V_SubS hv hl hac.wf hac.sorted hac.declared) hm
     | .P_Con (c := c) (cd := cd) (ts := ts) hl hn hw hp =>
       have ih := fun (vs ws : List Val) => annotations_list_aux valid hc hp normal (vs := vs) (ws := ws)
       have hat : TypeAnnotations P [] Γ (ts.map (annotationType normal)) := by

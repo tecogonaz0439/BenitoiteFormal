@@ -154,7 +154,7 @@ theorem list_elements {P B Ψ v a}
   induction ys with
   | nil => exact .nil
   | cons x ys ih =>
-    exact .cons (.V_Sub₀ (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared)
+    exact .cons (.V_SubS (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared)
       (ih (fun y hy => sub y (by simp [hy])))
  exact ⟨xs,rfl,build xs (fun _ h => h)⟩
 

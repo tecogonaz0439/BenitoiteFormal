@@ -428,7 +428,7 @@ mutual
             simp only [Function.comp_apply, hfa, ← fieldAt_map, Option.map_some, Option.getD_some]
         rw [termBind_dataValue, ← Val.toTermSlots_subst, substList_eq_map,
           recordFields_map_subst, hbm, hmapInstR]
-      have hent' : Entails [] .empty (rangeCtx σr.val Γ).sortTable ((rangeCtx σr.val Γ).facts ++ Φ)
+      have hent' : Ctx.Derives P B StoreTy.empty Q C (rangeCtx σr.val Γ) Φ
           (predBind (valEnv (fun i => ((vs.reverse[i]?.getD (.var (i - as.length))).instR σr.val))).values
             ((liftRef as.length (rd.refinement c)).open
               (.dataValue c (Val.toTermSlots
@@ -474,7 +474,7 @@ mutual
               (Val.instR σr.val)))) := by
         rw [toTerm_instR]
         simp [Val.toTerm?, Val.toTermSlots, toTerm_instR]
-      exact .V_Sub₀ (.V_Refine₀ (sort := .data) hcon (by rw [rangeTy_data]; rfl) hto
+      exact .V_Sub₀ (.V_RefineD (sort := .data) hcon (by rw [rangeTy_data]; rfl) hto
         hraw.sorted.2 hraw.wf.2.1 hent' hraw.declared.1 hraw.declared.2)
         (.convert (rangeTy_refined σr.val (.data cd.data ts) (rd.refinement c)))
         ha'.wf ha'.sorted ha'.declared
@@ -678,7 +678,7 @@ mutual
             (.listValue (Val.toTermSlots (boundVars as.length))) =
           .listValue (Val.toTermSlots (vs.map (Val.instR σr.val))) := by
         rw [termBind_listValue, ← Val.toTermSlots_subst, substList_eq_map, hbm2]
-      have hent' : Entails [] .empty (rangeCtx σr.val Γ).sortTable ((rangeCtx σr.val Γ).facts ++ Φ)
+      have hent' : Ctx.Derives P B StoreTy.empty Q C (rangeCtx σr.val Γ) Φ
           (predBind (valEnv (fun i => ((vs.reverse[i]?.getD (.var (i - as.length))).instR σr.val))).values
             ((liftRef as.length q).open (.listValue (Val.toTermSlots (boundVars as.length))))) := by
         have hr : Entails [] .empty (bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).sortTable ((bindParams (rangeCtx σr.val Γ) (as.map (rangeTy σr.val))).facts ++
@@ -716,7 +716,7 @@ mutual
         rw [hlistTy]
         simp [Ty.sort?]
       rw [collection_list_instR]
-      exact .V_Sub₀ (.V_Refine₀ (sort := .list) hlist hsortList
+      exact .V_Sub₀ (.V_RefineD (sort := .list) hlist hsortList
         hto (rangeCtx_pred_sorted ha.sorted.2 σr.val)
         (by simpa only [rangeCtx_length] using ha.wf.2.1)
         hent' hd.declared

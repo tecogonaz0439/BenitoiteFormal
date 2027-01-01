@@ -205,7 +205,7 @@ theorem StateTyR.reference_new {P B σ Eb A b ts es rs v k μ s l}
     .V_LocRef (by simp [StoreTy.put]) hx.declared
   refine ⟨Ψ.put l (.ref x),R,.reference x,c,ε,Eff.empty,hs',
     (hq.store hA.values hsμ.wf hext).pure_return hv' (ref_annotation hx) (congrArg Ty.reference hn),
-    empty_sub ε,.K_Sub₀ (hcont.store hA.values hsμ.wf hext) hle,?_,?_,hkc,store_closed_set hμc hg,
+    empty_sub ε,.K_SubS (hcont.store hA.values hsμ.wf hext) hle,?_,?_,hkc,store_closed_set hμc hg,
     ⟨Closure.pure_rangesClosed True.intro,hranges.2.1,
       hranges.2.2.set l hranges.1.code.2.1⟩⟩
   · exact ⟨trivial,trivial⟩
@@ -233,7 +233,7 @@ theorem StateTyR.reference_get {P B σ Eb A b ts es rs l k μ s v}
   cases Val.loc.inj hvl
   have hread := hsμ.reference_read hΨ hl heq hn
   refine ⟨Ψ,R,_,c,ε,Eff.empty,hsμ,hq.pure_return hread hx hn,
-    empty_sub ε,.K_Sub₀ hcont hle,?_,?_,hkc,hμc,
+    empty_sub ε,.K_SubS hcont hle,?_,?_,hkc,hμc,
     ⟨Closure.pure_rangesClosed (hranges.2.2 l _ hl),hranges.2.1,hranges.2.2⟩⟩
   · exact ⟨trivial,hsμ.adequate _ _ hl⟩
   · exact ⟨trivial,hμc _ _ hl⟩
@@ -264,7 +264,7 @@ theorem StateTyR.reference_set {P B σ Eb A b ts es rs l v k μ s}
   have hs' := hsμ.write_reference hΨ heq hn hv had.2.2.2.1
   have hunit : Ty.Annotation P [] [] (.base .unit) := ⟨trivial,trivial,trivial⟩
   exact ⟨Ψ,R,.base .unit,c,ε,Eff.empty,hs',hq.pure_return (.V_Const trivial) hunit rfl,
-    empty_sub ε,.K_Sub₀ hcont hle,⟨trivial,trivial⟩,⟨trivial,trivial⟩,hkc,store_closed_set hμc hg,
+    empty_sub ε,.K_SubS hcont hle,⟨trivial,trivial⟩,⟨trivial,trivial⟩,hkc,store_closed_set hμc hg,
     ⟨Closure.pure_rangesClosed True.intro,hranges.2.1,
       hranges.2.2.set l hranges.1.code.2.2.1⟩⟩
 
@@ -521,7 +521,7 @@ theorem StateTyE.reference_update {P B σ Eb b ts es rs l runtime body k μ s}
   have hdest : ClosureTy P B Ψ [] R _ (.base .unit) e :=
     pure_replace hq (fun Rs => .C_Eff (hbody Rs) hcov)
       ⟨⟨trivial,han.wf.2⟩,⟨trivial,han.sorted.2⟩,⟨trivial,han.declared.2⟩⟩ rfl
-  refine ⟨Ψ,R,.base .unit,c,ε,e,hsμ,hdest,he,.K_Sub₀ hcont hle,?_,?_,hkc,hμc,?_⟩
+  refine ⟨Ψ,R,.base .unit,c,ε,e,hsμ,hdest,he,.K_SubS hcont hle,?_,?_,hkc,hμc,?_⟩
   · simpa [Closure.Adequate,Closure.pure,Comp.Adequate,Val.Adequate,adequateVals,Val.rename] using
       (show Capture.empty.Adequate σ ∧ (Val.closure runtime body).Adequate σ from ⟨had.1,had.2.2.2.1⟩)
   · have htAt : ∀ t ∈ Ty.normTys ts, ∀ n, t.WF 0 0 n := by

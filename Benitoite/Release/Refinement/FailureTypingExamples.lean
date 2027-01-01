@@ -169,12 +169,13 @@ theorem fromResult_typed {B Ψ v} (hv : HasTypeVQ resultProgram B Ψ Qempty [] [
 
 /-- 型付いた照合の計算から照合の型を取り出し、到達しないと報告される選択肢は実行時に選ばれない（ここでは到達しない
 選択肢はない）。 -/
-theorem fromResult_runtime {B Ψ v} (hv : HasTypeVQ resultProgram B Ψ Qempty [] [] [] v resultTy) :
+theorem fromResult_runtime {B Ψ v} (hA : Builtins.ValueAssumptions resultProgram B)
+    (hv : HasTypeVQ resultProgram B Ψ Qempty [] [] [] v resultTy) :
     ∃ a, HasTypeVQ resultProgram B Ψ Qempty [] [] [] v a ∧ ∀ i j,
       (i, j) ∈ (checkMatch resultProgram resultCtors a (match fromResult v with | .match _ arms => arms | _ => [])).unreachable →
       ∀ w, Inhabits resultProgram a w →
         ¬ RuntimeSelected (match fromResult v with | .match _ arms => arms | _ => []) i j w :=
-  checkMatch_unreachable_runtime_of_C_Match resultCtors (fromResult_typed hv) resultCtors_complete
+  checkMatch_unreachable_runtime_of_C_Match hA resultCtors (fromResult_typed hv) resultCtors_complete
 
 end
 end Benitoite.Release.Refinement.FailureTypingExamples

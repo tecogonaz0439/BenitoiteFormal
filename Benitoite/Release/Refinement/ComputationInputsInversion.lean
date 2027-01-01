@@ -18,15 +18,15 @@ theorem HasTypeCQ.inv_builderLet {P : Program} {B : Builtins} {Ψ : StoreTy} {Q 
           body (a.shiftV 1 0) (ε.shiftV 1 0)
           (LocalCtx.extend (some (renameKind (shiftIndex 1 0) kind)) Δ)) ∧
       (Ty.Declared P C Γ a) ∧
-      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
+      Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
   match typed with
   | .C_BuilderLet h0 h1 h2 h3 => cases hm; exact ⟨_, _, h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, x1, h0, h1, h2, h3, le, cov⟩ := hh.inv_builderLet hm
-    exact ⟨x0, x1, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, x1, h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, x1, h0, h1, h2, h3, le, cov⟩ := hh.inv_builderLet hm
-    exact ⟨x0, x1, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, x1, h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, h0, h1, h2, h3, le, cov⟩ := hh.inv_builderLet hm
     exact ⟨x0, x1, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -38,15 +38,15 @@ theorem HasTypeCQ.inv_builderOp {P : Program} {B : Builtins} {Ψ : StoreTy} {Q :
       (TypeArgsKinded P C [kind.contents] [.value]) ∧
       (LocalRef.HasKind Ψ Δ ref kind) ∧
       (HasTypeVsQ P B Ψ Q C Γ Φ args (op.parameters kind)) ∧
-      Ty.LeQ P [] .empty Γ Φ (op.resultType kind) T ∧ Eff.Covers Γ Φ outEff Eff.empty := by
+      Ty.ScopedLe P B C Γ Φ (op.resultType kind) T ∧ Eff.Covers Γ Φ outEff Eff.empty := by
   match typed with
   | .C_BuilderOp h0 h1 h2 h3 => cases hm; exact ⟨h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨h0, h1, h2, h3, le, cov⟩ := hh.inv_builderOp hm
-    exact ⟨h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨h0, h1, h2, h3, le, cov⟩ := hh.inv_builderOp hm
-    exact ⟨h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨h0, h1, h2, h3, le, cov⟩ := hh.inv_builderOp hm
     exact ⟨h0, h1, h2, h3, le, cover.trans cov⟩
@@ -59,15 +59,15 @@ theorem HasTypeCQ.inv_match {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoF
       ((∀ t, obs = some t → v.toTerm? = some t ∧ ∃ s, t.HasSort Γ s)) ∧
       (HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b ε Δ) ∧
       (Exhaustive P a (unguardedPats arms)) ∧
-      Ty.LeQ P [] .empty Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε := by
+      Ty.ScopedLe P B C Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε := by
   match typed with
   | .C_Match h0 h1 h2 hdecl h3 => cases hm; exact ⟨_, _, _, _, h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩ := hh.inv_match hm
-    exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩ := hh.inv_match hm
-    exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩ := hh.inv_match hm
     exact ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -78,15 +78,15 @@ theorem HasTypeCQ.inv_lazy {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFa
 ∃ a,
       (HasTypeCQ P B (hideBuilders Ψ) Q C (hideConts Γ) Φ none m a Eff.empty []) ∧
       (Ty.Annotation P C Γ a) ∧
-      Ty.LeQ P [] .empty Γ Φ (.lazy a) T ∧ Eff.Covers Γ Φ outEff Eff.empty := by
+      Ty.ScopedLe P B C Γ Φ (.lazy a) T ∧ Eff.Covers Γ Φ outEff Eff.empty := by
   match typed with
   | .C_Lazy h0 h1 => cases hm; exact ⟨_, h0, h1, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, h0, h1, le, cov⟩ := hh.inv_lazy hm
-    exact ⟨x0, h0, h1, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, h0, h1, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, h0, h1, le, cov⟩ := hh.inv_lazy hm
-    exact ⟨x0, h0, h1, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, h0, h1, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, h0, h1, le, cov⟩ := hh.inv_lazy hm
     exact ⟨x0, h0, h1, le, cover.trans cov⟩
@@ -99,15 +99,15 @@ theorem HasTypeCQ.inv_use {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFai
       (B.isResource o = true) ∧
       (HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ) ∧
       (ε.test (.name stateEff (.fixed .top)) = true) ∧
-      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
+      Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
   match typed with
   | .C_Use h0 h1 h2 h3 => cases hm; exact ⟨_, _, _, h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_use hm
-    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_use hm
-    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, x1, x2, h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, h0, h1, h2, h3, le, cov⟩ := hh.inv_use hm
     exact ⟨x0, x1, x2, h0, h1, h2, h3, le, cover.trans cov⟩
@@ -119,24 +119,24 @@ theorem HasTypeCQ.inv_handle {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
       (HasTypeCQ P B Ψ Q C Γ Φ R m t εm Δ) ∧
       (Eff.Sub εm (Eff.union ε (handled P B handlers))) ∧
       (HasTypeClausesQ P B Ψ Q C Γ Φ R εm handlers t ε Δ) ∧
-      Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
+      Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
     (∃ t E eb rest ec,
       (HasTypeCQ P B Ψ Q C Γ Φ R m t eb Δ) ∧
       (Eff.Sub eb (Eff.union (Eff.singleFail E) rest)) ∧
       (NoFail Q rest) ∧
       (HasFailureClause P B Ψ Q C Γ Φ E R handlers t ec Δ) ∧
-      Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff (Eff.union rest ec)) := by
+      Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff (Eff.union rest ec)) := by
   match typed with
   | .C_Handle h0 h1 h2 => cases hm; exact Or.inl (⟨_, _, _, h0, h1, h2, .refl, Eff.Covers.refl _ _ _⟩)
   | .C_Handle_Fail h0 h1 h2 h3 => cases hm; exact Or.inr (⟨_, _, _, _, _, h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩)
   | .C_Normal hh =>
     rcases hh.inv_handle hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
-  | .C_Sub hh step cover .. =>
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩)
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     rcases hh.inv_handle hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩)
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩)
   | .C_Eff hh cover =>
     rcases hh.inv_handle hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, x4, h0, h1, h2, h3, le, cov⟩
     · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le, cover.trans cov⟩)
@@ -149,23 +149,23 @@ theorem HasTypeCQ.inv_resumeVar {P : Program} {B : Builtins} {Ψ : StoreTy} {Q :
       (Γ[i]? = some (some (.cont b t ε))) ∧
       (HasTypeVQ P B Ψ Q C Γ Φ v b) ∧
       (Ty.Declared P C Γ t) ∧
-      Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
+      Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
     (∃ b t ε,
       (Γ[i]? = some (some (.cont b t ε))) ∧
       (HasTypeVQ P B Ψ Q C Γ Φ v b.norm) ∧
       (Ty.Declared P C Γ t.norm) ∧
-      Ty.LeQ P [] .empty Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε)) := by
+      Ty.ScopedLe P B C Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε)) := by
   match typed with
   | .C_Resume h0 h1 h2 => cases hm; exact Or.inl (⟨_, _, _, h0, h1, h2, .refl, Eff.Covers.refl _ _ _⟩)
   | .C_ResumeNorm h0 h1 h2 => cases hm; exact Or.inr (⟨_, _, _, h0, h1, h2, .refl, Eff.Covers.refl _ _ _⟩)
   | .C_Normal hh =>
     rcases hh.inv_resumeVar hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, h0, h1, h2, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
-  | .C_Sub hh step cover .. =>
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩)
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     rcases hh.inv_resumeVar hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, h0, h1, h2, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, h0, h1, h2, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩)
   | .C_Eff hh cover =>
     rcases hh.inv_resumeVar hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, h0, h1, h2, le, cov⟩
     · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le, cover.trans cov⟩)
@@ -178,24 +178,24 @@ theorem HasTypeCQ.inv_resumeL {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : N
       (Ψ l = some (.cont b t ε R)) ∧
       (HasTypeVQ P B Ψ Q C Γ Φ v b) ∧
       (Ty.Declared P C Γ t) ∧
-      Ty.LeQ P [] .empty Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
+      Ty.ScopedLe P B C Γ Φ t T ∧ Eff.Covers Γ Φ outEff ε) ∨
     (∃ R' b t ε,
       (Ψ l = some (.cont b t ε R')) ∧
       (R'.map Ty.norm = R.map Ty.norm) ∧
       (HasTypeVQ P B Ψ Q C Γ Φ v b.norm) ∧
       (Ty.Declared P C Γ t.norm) ∧
-      Ty.LeQ P [] .empty Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε)) := by
+      Ty.ScopedLe P B C Γ Φ t.norm T ∧ Eff.Covers Γ Φ outEff (Eff.norm ε)) := by
   match typed with
   | .C_ResumeL h0 h1 h2 => cases hm; exact Or.inl (⟨_, _, _, h0, h1, h2, .refl, Eff.Covers.refl _ _ _⟩)
   | .C_ResumeLNorm h0 h1 h2 h3 => cases hm; exact Or.inr (⟨_, _, _, _, h0, h1, h2, h3, .refl, Eff.Covers.refl _ _ _⟩)
   | .C_Normal hh =>
     rcases hh.inv_resumeL hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans (.convert (Ty.norm_idem _).symm), cov⟩)
-  | .C_Sub hh step cover .. =>
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩)
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     rcases hh.inv_resumeL hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩
-    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans step.stripScope_nil, cover.trans cov⟩)
-    · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans step.stripScope_nil, cover.trans cov⟩)
+    · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩)
+    · exact Or.inr (⟨x0, x1, x2, x3, h0, h1, h2, h3, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩)
   | .C_Eff hh cover =>
     rcases hh.inv_resumeL hm with ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ | ⟨x0, x1, x2, x3, h0, h1, h2, h3, le, cov⟩
     · exact Or.inl (⟨x0, x1, x2, h0, h1, h2, le, cover.trans cov⟩)
@@ -215,15 +215,15 @@ theorem HasTypeCQ.inv_meth {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFa
       (Tel.arguments (instantiatedTel ms.tel (ss ++ [τ]) es) ws = some (as, a, ε)) ∧
       (HasTypeVsQ P B Ψ Q C Γ Φ ws as) ∧
       (Ty.Annotation P C Γ a) ∧
-      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
+      Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
   match typed with
   | .C_Meth h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 hkr => cases hm; exact ⟨_, _, _, _, _, _, _, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cov⟩ := hh.inv_meth hm
-    exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cov⟩ := hh.inv_meth hm
-    exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cov⟩ := hh.inv_meth hm
     exact ⟨x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, le, cover.trans cov⟩
@@ -245,17 +245,17 @@ theorem HasTypeCQ.inv_methR {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoF
       (HasTypeVsQ P B Ψ Q C Γ Φ ws as) ∧
       (Ty.Annotation P C Γ a) ∧
       RangesFit (r :: rs) ms.rkinds ∧
-      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
+      Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε := by
   match typed with
   | .C_MethR h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 =>
     cases hm
     exact ⟨_, _, rfl, rfl, _, _, _, _, _, _, _, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal hh =>
     obtain ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cov⟩ := hh.inv_methR hm
-    exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub hh step cover .. =>
+    exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub hh step cover _ _ _ hvs hsub =>
     obtain ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cov⟩ := hh.inv_methR hm
-    exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans step.stripScope_nil, cover.trans cov⟩
+    exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le.trans ⟨_, ⟨hvs, hsub⟩, step⟩, cover.trans cov⟩
   | .C_Eff hh cover =>
     obtain ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cov⟩ := hh.inv_methR hm
     exact ⟨r, rs, hr, hrs, x0, x1, x2, x3, x4, x5, x6, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, le, cover.trans cov⟩

@@ -162,7 +162,7 @@ private theorem list_elements {P B Ψ v a}
   intro ys sub
   induction ys with
   | nil => exact .nil
-  | cons x ys ih => exact .cons (.V_Sub₀ (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared) (ih (fun y hy => sub y (by simp [hy])))
+  | cons x ys ih => exact .cons (.V_SubS (hs.member (sub x (by simp))) le ann.wf ann.sorted ann.declared) (ih (fun y hy => sub y (by simp [hy])))
  exact ⟨xs,rfl,all xs (by intro x h; exact h)⟩
 private theorem integer_shape {P B Ψ v}
  (h : HasTypeVQ P B Ψ Qempty [] [] [] v (.base .integer)) :

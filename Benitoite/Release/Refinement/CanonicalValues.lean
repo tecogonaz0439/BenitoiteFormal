@@ -86,7 +86,7 @@ theorem HasTypeVQ.canonical_boolean {P B Ψ Q C Φ v T}
 /-- List の構文と元要素の導出を同時に取り出す。 -/
 theorem HasTypeVQ.canonical_list {P B Ψ Q C Φ v T a}
     (h : HasTypeVQ P B Ψ Q C [] Φ v T) (ht : T.listCore = some a) :
-    ∃ vs b, v = .list vs ∧ HasTypeEachQ P B Ψ Q C [] Φ vs b ∧ Ty.LeQ P [] .empty [] Φ b a := by
+    ∃ vs b, v = .list vs ∧ HasTypeEachQ P B Ψ Q C [] Φ vs b ∧ Ty.ScopedLe P B C [] Φ b a := by
   obtain ⟨vs,hv⟩ := canonical_list_aux h rfl ht
   obtain ⟨b,hb,c,hc,le⟩ := h.inv_list hv
   cases Option.some.inj (hc.symm.trans ht)
@@ -128,18 +128,18 @@ theorem HasTypeVQ.inv_externalRef {P B Ψ Q C Γ Φ v T f ts}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .externalRef f ts) :
     ∃ d u, P.externalFunction f = some d ∧ d.WF P ∧ ExternalCallAdmissible P B C d ts ∧
       SignatureInstance P C Γ d.parameters d.kinds ts [] ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel d.parameters ts []) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel d.parameters ts []) u := by
   match h with
   | .V_ExternalRef hd hw ha hi => cases hv; exact ⟨_,_,hd,hw,ha,hi,rfl,.refl⟩
   | .V_Normal (a := T0) hh =>
     obtain ⟨d,u,hd,hw,ha,hi,hu,ht⟩ := hh.inv_externalRef hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w,hw',ht'⟩ := hl.fnCore hu
-    exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ht'⟩
-  | .V_Sub hh hl _ _ _ _ _ =>
+    exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans_closure ht'⟩
+  | .V_Sub hh hl _ _ _ hvs hsub =>
     obtain ⟨d,u,hd,hw,ha,hi,hu,ht⟩ := hh.inv_externalRef hv
     obtain ⟨w,hw',ht'⟩ := hl.fnCore hu
-    exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ht'.stripScope_nil⟩
+    exact ⟨d,w,hd,hw,ha,hi,hw',ht.trans ⟨_, ⟨hvs, hsub⟩, ht'⟩⟩
   | .V_Refine hh .. =>
     obtain ⟨d,u,hd,hw,ha,hi,hu,ht⟩ := hh.inv_externalRef hv
     exact ⟨d,u,hd,hw,ha,hi,hu,ht⟩
@@ -155,44 +155,44 @@ theorem HasTypeVQ.inv_externalHandle {P B Ψ Q C Γ Φ v T handle ts}
     ∃ td : ExternalTypeDecl, P.externalType handle.typeId = some td ∧
       td.component = handle.component ∧ td.resource = handle.resource ∧
       ts.length = td.arity ∧ Ty.Annotation P C Γ (.external handle.typeId ts) ∧
-      Ty.LeQ P [] .empty Γ Φ (.external handle.typeId ts) T := by
+      Ty.ScopedLe P B C Γ Φ (.external handle.typeId ts) T := by
   match h with
   | .V_ExternalHandle _ td h0 h1 h2 h3 h4 => cases hv; exact ⟨td,h0,h1,h2,h3,h4,.refl⟩
   | .V_Normal h =>
     obtain ⟨td,h0,h1,h2,h3,h4,le⟩ := h.inv_externalHandle hv
-    exact ⟨td,h0,h1,h2,h3,h4,le.trans (.convert (Ty.norm_idem _).symm)⟩
-  | .V_Sub h hl .. =>
+    exact ⟨td,h0,h1,h2,h3,h4,le.trans_le (.convert (Ty.norm_idem _).symm)⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨td,h0,h1,h2,h3,h4,le⟩ := h.inv_externalHandle hv
-    exact ⟨td,h0,h1,h2,h3,h4,le.trans hl.stripScope_nil⟩
+    exact ⟨td,h0,h1,h2,h3,h4,le.trans ⟨_, ⟨hvs, hsub⟩, hl⟩⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 
 theorem HasTypeVQ.inv_pathBases {P B Ψ Q C Γ Φ v T snapshot}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .pathBases snapshot) :
-    snapshot.Valid ∧ Ty.LeQ P [] .empty Γ Φ .pathBases T := by
+    snapshot.Valid ∧ Ty.ScopedLe P B C Γ Φ .pathBases T := by
   match h with
   | .V_PathBases hs => cases hv; exact ⟨hs,.refl⟩
   | .V_Normal h =>
     obtain ⟨hs,le⟩ := h.inv_pathBases hv
-    exact ⟨hs,le.trans (.convert (Ty.norm_idem _).symm)⟩
-  | .V_Sub h hl .. =>
+    exact ⟨hs,le.trans_le (.convert (Ty.norm_idem _).symm)⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨hs,le⟩ := h.inv_pathBases hv
-    exact ⟨hs,le.trans hl.stripScope_nil⟩
+    exact ⟨hs,le.trans ⟨_, ⟨hvs, hsub⟩, hl⟩⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_ScopePattern .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 
 theorem HasTypeVQ.inv_scopePattern {P B Ψ Q C Γ Φ v T range}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .scopePattern range) :
     ∃ kind, range.WF ∧ range.Canonical ∧ range.FitsKind kind ∧
-      Ty.LeQ P [] .empty Γ Φ (.scopePattern kind) T := by
+      Ty.ScopedLe P B C Γ Φ (.scopePattern kind) T := by
   match h with
   | .V_ScopePattern hw hc hk => cases hv; exact ⟨_,hw,hc,hk,.refl⟩
   | .V_Normal h =>
     obtain ⟨kind,hw,hc,hk,le⟩ := h.inv_scopePattern hv
-    exact ⟨kind,hw,hc,hk,le.trans (.convert (Ty.norm_idem _).symm)⟩
-  | .V_Sub h hl .. =>
+    exact ⟨kind,hw,hc,hk,le.trans_le (.convert (Ty.norm_idem _).symm)⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨kind,hw,hc,hk,le⟩ := h.inv_scopePattern hv
-    exact ⟨kind,hw,hc,hk,le.trans hl.stripScope_nil⟩
+    exact ⟨kind,hw,hc,hk,le.trans ⟨_, ⟨hvs, hsub⟩, hl⟩⟩
   | .V_Refine _ _ ht .. => cases hv; cases ht
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_Checked .. | .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. | .V_Dict .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Bytes .. | .V_Con .. | .V_Super .. | .V_List .. => cases hv
 

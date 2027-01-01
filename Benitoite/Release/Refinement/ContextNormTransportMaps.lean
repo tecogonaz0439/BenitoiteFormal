@@ -1,7 +1,8 @@
 import Benitoite.Release.Refinement.ContextNormEqBase
-import Benitoite.Release.Refinement.TypingStore
+import Benitoite.Release.Refinement.VarTyping
 import Benitoite.Release.Refinement.TypeShiftTyping
 import Benitoite.Release.Refinement.PatternTransport
+import Benitoite.Release.Refinement.TypedFactsDerives
 
 /-! # 正規化した束縛型の文脈の対応
 
@@ -65,21 +66,24 @@ structure ContextMap (P : Program) (B : Builtins) (store : StoreTy) (Q : NoFailC
     (C : TypeCtx) (Γ Δ : Ctx) (Ξ : List Pred) : Prop where
   length : Δ.length = Γ.length
   continuations : ContImages P C Γ Δ
-  lookup : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → a.Ordinary →
-    HasTypeVQ P B store Q C Δ Ξ (.var i) a
+  lookup : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → a.Ordinary → VarTyped P C Δ Ξ i a
+
+theorem ContextMap.typed {P B store Q C Γ Δ Ξ} (h : ContextMap P B store Q C Γ Δ Ξ) (i a)
+    (hi : Γ[i]? = some (some a)) (ho : a.Ordinary) : HasTypeVQ P B store Q C Δ Ξ (.var i) a :=
+  (h.lookup i a hi ho).toHasType
 
 theorem ContextMap.add_conditions {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) (added : List Pred)
-    (hA : Builtins.ValueAssumptions P B) (hw : store.WF) :
+    :
     ContextMap P B store Q C Γ Δ (added ++ Ξ) :=
-  ⟨h.length,h.continuations,fun i a hi ho => (h.lookup i a hi ho).weaken_conditions hA hw
+  ⟨h.length,h.continuations,fun i a hi ho => (h.lookup i a hi ho).weaken_conditions
     (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_append_right _ hp)))⟩
 
 theorem ContextMap.termImages {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) :
     Term.ImagesSorted Γ Δ (fun i => some (.var i)) := by
   intro i a sort hi ha
-  obtain ⟨t, ht, hs⟩ := (h.lookup i a hi ha.ordinary).observation ha
+  obtain ⟨t, ht, hs⟩ := (h.typed i a hi ha.ordinary).observation ha
   cases ht
   exact ⟨.var i, rfl, hs⟩
 
@@ -88,37 +92,32 @@ theorem ContextMap.references {P B store Q C Γ Δ Ξ}
     Term.ImageReferences Γ Δ (fun i => some (.var i)) := by
   intro i a hi ho t ht
   cases ht
-  exact (h.lookup i a hi ho).observation_references rfl
+  exact (h.typed i a hi ho).observation_references rfl
 
 theorem ContextMap.declaration {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) : DeclarationImages P C Γ Δ (fun i => some (.var i)) := by
   constructor
   · intro i a hi ho t ht
     cases ht
-    exact (h.lookup i a hi ho).observation_declared rfl
+    exact (h.typed i a hi ho).observation_declared rfl
   · exact DataImages.ofTyped Val.var (fun i a hi ho => by
-      rw [substTyValues_var]; exact .V_Normal (h.lookup i a hi ho))
+      rw [substTyValues_var]; exact .V_Normal (h.typed i a hi ho))
 
-private theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) {p} (hp : p ∈ Γ.facts) :
-    Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p := by
+/-- 元の文脈の事実は、行き先での変数の型付けから、正当化した主張の列を足した範囲で導く。 -/
+theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
+    (h : ContextMap P B store Q C Γ Δ Ξ) :
+    ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
+      ∀ p ∈ Γ.facts, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
+  apply Ctx.Derives.collect (f := fun r => r) (store := store) (Q := Q)
+  intro p hp
   obtain ⟨i,a,q,hi,hq,rfl⟩ := Ctx.mem_facts.mp hp
-  exact (h.lookup i a hi (Ty.assume_ordinary hq)).assume q hq
+  exact (h.typed i a hi (Ty.assume_ordinary hq)).assume q hq
 
-theorem ContextMap.transport {P B store Q C Γ Δ Ξ Φ}
-    (h : ContextMap P B store Q C Γ Δ Ξ)
-    (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) :
-    Transport (SubstEnv.valuesOnly (fun i => some (.var i))) Γ Φ Δ Ξ := by
-  constructor
-  · exact h.termImages
-  · exact h.references
-  · intro i; simp [SubstEnv.valuesOnly]
-  · intro p hp
-    simp only [SubstEnv.valuesOnly, predBind_id]
-    rcases List.mem_append.mp hp with hp | hp
-    · exact h.facts hp
-    · exact hf p hp
-  · exact ObservationEnv.AllSigs.renaming _ _root_.id
+/-- 番号を変えない像の構文の条件（事実は `ContextMap.facts` で別に受ける）。 -/
+theorem ContextMap.core {P B store Q C Γ Δ Ξ Φ}
+    (h : ContextMap P B store Q C Γ Δ Ξ) :
+    TransportCore (SubstEnv.valuesOnly (fun i => some (.var i))) Γ Φ Δ Ξ :=
+  ⟨h.termImages, h.references, by intro i; simp [SubstEnv.valuesOnly], ObservationEnv.AllSigs.renaming _ _root_.id⟩
 
 theorem ContextMap.sorted {P B store Q C Γ Δ Ξ a}
     (h : ContextMap P B store Q C Γ Δ Ξ) (ha : Ty.Sorted Γ a) : a.Sorted Δ := by
@@ -128,34 +127,34 @@ theorem ContextMap.sorted {P B store Q C Γ Δ Ξ a}
   rwa [renameTy_id] at hs
 
 theorem ContextMap.hide {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) :
+    (h : ContextMap P B store Q C Γ Δ Ξ) :
     ContextMap P B (hideBuilders store) Q C (hideConts Γ) (hideConts Δ) Ξ := by
   constructor
   · simpa only [hideConts, List.length_map] using h.length
   · intro i a hi ho
     exact False.elim (ho (hideConts_lookup.mp hi).2)
   · intro i a hi ho
-    exact (h.lookup i a (hideConts_lookup.mp hi).1 ho).hide_context hA hstore (hideBuilders store) (StoreTy.preserves_hide _)
+    exact (h.lookup i a (hideConts_lookup.mp hi).1 ho).hide
 
 theorem ContextMap.hideConts {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF) :
+    (h : ContextMap P B store Q C Γ Δ Ξ) :
     ContextMap P B store Q C (hideConts Γ) (hideConts Δ) Ξ := by
   constructor
   · simpa only [Refinement.hideConts,List.length_map] using h.length
   · intro i a hi ho
     exact False.elim (ho (hideConts_lookup.mp hi).2)
   · intro i a hi ho
-    exact (h.lookup i a (hideConts_lookup.mp hi).1 ho).hide_context hA hw store (.refl _)
+    exact (h.lookup i a (hideConts_lookup.mp hi).1 ho).hide
 
 theorem ContextMap.params {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (ps : List Ty) :
+    (h : ContextMap P B store Q C Γ Δ Ξ) (ps : List Ty) :
     ContextMap P B store Q C (bindParams Γ ps) (bindParams Δ ps) (liftMany ps.length Ξ) := by
   constructor
   · simp only [bindParams, List.length_append, List.length_map, List.length_reverse, h.length]
   · exact h.continuations.params ps
   · intro i a hi ho
     by_cases hil : i < ps.length
-    · apply HasTypeVQ.V_Var _ ho
+    · apply VarTyped.var _ ho
       rw [bindParams, List.getElem?_append_left (by simpa using hil)] at hi ⊢
       exact hi
     · rw [bindParams, List.getElem?_append_right (by simpa using Nat.le_of_not_gt hil)] at hi
@@ -168,12 +167,12 @@ theorem ContextMap.params {P B store Q C Γ Δ Ξ}
           simp only [hu, Option.map_some, Option.some.injEq] at hi
           cases hi
           have ht := (h.lookup _ u hu ((Ty.ordinary_shiftV _ _ _).mp ho)).shift_values
-            (store' := store) hA hstore (.refl _) (ShiftMap.outer Δ ps) (Ξ := liftMany ps.length Ξ)
+            (ShiftMap.outer Δ ps) (Ξ := liftMany ps.length Ξ)
             (fun p hp => .hyp (List.mem_append_right _ (by rw [liftMany_eq]; exact List.mem_map.mpr ⟨p,hp,rfl⟩)))
-          simpa only [Val.rename, shiftIndex_add, Nat.sub_add_cancel (Nat.le_of_not_gt hil)] using ht
+          simpa only [shiftIndex_add, Nat.sub_add_cancel (Nat.le_of_not_gt hil)] using ht
 
 theorem ContextMap.none {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) :
+    (h : ContextMap P B store Q C Γ Δ Ξ) :
     ContextMap P B store Q C Γ.extendNone Δ.extendNone (Ξ.map Pred.lift) := by
   constructor
   · simp only [Ctx.extendNone, List.length_cons, List.length_map, h.length]
@@ -191,10 +190,10 @@ theorem ContextMap.none {P B store Q C Γ Δ Ξ}
           simp only [hu, Option.map_some, Option.some.injEq] at hi
           cases hi
           have ht := (h.lookup i u hu ((Ty.ordinary_shiftV _ _ _).mp ho)).shift_values
-            (store' := store) hA hstore (.refl _) (ShiftMap.outerNone Δ) (Ξ := Ξ.map Pred.lift) (fun p hp => by
+            (ShiftMap.outerNone Δ) (Ξ := Ξ.map Pred.lift) (fun p hp => by
               change Entails [] .empty _ _ p.lift
               exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))
-          simpa only [Val.rename, shiftIndex_add] using ht
+          simpa only [shiftIndex_add] using ht
 
 theorem ContextMap.conditions_params {P B store Q C Γ Δ Ξ Φ}
     (_h : ContextMap P B store Q C Γ Δ Ξ)
@@ -276,67 +275,66 @@ private theorem ContextMap.shiftE {P B store Q C Γ Δ Ξ store'}
       | some b =>
         simp only [hg,Option.map_some,Option.some.injEq] at hi
         cases hi
-        exact (h.lookup i b hg ((Ty.ordinary_shiftTypes _ _ _).mp ho)).shift_types_var
+        exact (h.lookup i b hg ((Ty.ordinary_shiftTypes _ _ _).mp ho)).shift_types
           (by simp [Nat.add_comm]) (TypeCtxMap.shiftEAt Δ extra.length 0)
           (by simpa only [List.nil_append, List.length_nil] using TypeParamRenaming.insert [] extra C)
 
 private theorem ContextMap.many {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF) (ps : List Ty) :
+    (h : ContextMap P B store Q C Γ Δ Ξ) (ps : List Ty) :
     ContextMap P B store Q C (Γ.extendMany ps) (Δ.extendMany ps) (liftMany ps.length Ξ) := by
   induction ps generalizing Γ Δ Ξ with
   | nil => exact h
   | cons a as ih =>
-    have hh := ih (by simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.params hA hw [a])
+    have hh := ih (by simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.params [a])
     simpa only [Ctx.extendMany,List.length_cons,←liftMany_one,liftMany_add,Nat.add_comm 1] using hh
 
 private theorem ContextMap.conditions_many {P B store Q C Γ Δ Ξ Φ}
     (h : ContextMap P B store Q C Γ Δ Ξ)
-    (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
     (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) p) (ps : List Ty) :
     ∀ p∈liftMany ps.length Φ,Entails [] .empty (Δ.extendMany ps).sortTable ((Δ.extendMany ps).facts++liftMany ps.length Ξ) p := by
   induction ps generalizing Γ Δ Φ Ξ with
   | nil => exact hf
   | cons a as ih =>
     have hm : ContextMap P B store Q C (Γ.extend a) (Δ.extend a) (Ξ.map Pred.lift) := by
-      simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.params hA hw [a]
+      simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.params [a]
     have hf1 : ∀ p∈Φ.map Pred.lift,Entails [] .empty (Δ.extend a).sortTable ((Δ.extend a).facts++Ξ.map Pred.lift) p := by
       simpa only [bindParams_single,liftMany_one,List.length_cons,List.length_nil,Nat.zero_add] using h.conditions_params hf [a]
     have hh := ih hm hf1
     simpa only [Ctx.extendMany,List.length_cons,←liftMany_one,liftMany_add,Nat.add_comm 1] using hh
 
 theorem ContextMap.clause {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
+    (h : ContextMap P B store Q C Γ Δ Ξ)
     (sg : OpSig) (t : Ty) (e : Eff) :
     ContextMap P B (hideBuilders store) Q (sg.tparams++C) (sg.context Γ t e) (sg.context Δ t e)
       (liftMany (sg.params.length+1) Ξ) := by
-  have hm := (h.shiftE (store' := hideBuilders store) sg.tparams).many hA hw.hide sg.params
-  have hh := hm.params hA hw.hide [sg.continuation t e]
+  have hm := (h.shiftE (store' := hideBuilders store) sg.tparams).many sg.params
+  have hh := hm.params [sg.continuation t e]
   simpa only [OpSig.context,bindParams_single,List.length_cons,List.length_nil,Nat.zero_add,
     ←liftMany_one,liftMany_add] using hh
 
 theorem ContextMap.conditions_clause {P B store Q C Γ Δ Ξ Φ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF)
+    (h : ContextMap P B store Q C Γ Δ Ξ)
     (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) p) (sg : OpSig) (t : Ty) (e : Eff) :
     ∀ p∈liftMany (sg.params.length+1) Φ,Entails [] .empty (sg.context Δ t e).sortTable ((sg.context Δ t e).facts++liftMany (sg.params.length+1) Ξ) p := by
   have hm := h.shiftE (store' := hideBuilders store) sg.tparams
   have hf0 : ∀ p∈Φ,Entails [] .empty (Δ.shiftE sg.tparams.length).sortTable ((Δ.shiftE sg.tparams.length).facts++Ξ) p :=
     fun p hp => (TypeCtxMap.shiftEAt Δ sg.tparams.length 0).entails (hf p hp)
-  have hf1 := hm.conditions_many hA hw.hide hf0 sg.params
-  have hm1 := hm.many hA hw.hide sg.params
+  have hf1 := hm.conditions_many hf0 sg.params
+  have hm1 := hm.many sg.params
   have hh := hm1.conditions_params hf1 [sg.continuation t e]
   simpa only [OpSig.context,bindParams_single,List.length_cons,List.length_nil,Nat.zero_add,
     ←liftMany_one,liftMany_add] using hh
 
 theorem ContextMap.underFailure {P B store Q C Γ Δ Ξ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hw : store.WF) (E : Ty) :
+    (h : ContextMap P B store Q C Γ Δ Ξ) (E : Ty) :
     ContextMap P B (hideBuilders store) Q (TypeCtx.valueParam::C) (failureContext Γ E) (failureContext Δ E) (liftMany 2 Ξ) := by
-  have hm := (h.shiftE (store' := hideBuilders store) [TypeCtx.valueParam]).params hA hw.hide [shiftTypes 1 0 E]
-  have hh := (hm.none hA hw.hide)
+  have hm := (h.shiftE (store' := hideBuilders store) [TypeCtx.valueParam]).params [shiftTypes 1 0 E]
+  have hh := (hm.none)
   simpa only [failureContext,bindParams_single,List.length_cons,List.length_nil,Nat.zero_add,liftMany_one,
     List.singleton_append,show liftMany 2 Ξ=(Ξ.map Pred.lift).map Pred.lift from rfl] using hh
 
 theorem ContextMap.conditions_failure {P B store Q C Γ Δ Ξ Φ}
-    (h : ContextMap P B store Q C Γ Δ Ξ) (_hA : Builtins.ValueAssumptions P B) (_hw : store.WF)
+    (h : ContextMap P B store Q C Γ Δ Ξ)
     (hf : ∀ p∈Φ,Entails [] .empty Δ.sortTable (Δ.facts++Ξ) p) (E : Ty) :
     ∀ p∈liftMany 2 Φ,Entails [] .empty (failureContext Δ E).sortTable ((failureContext Δ E).facts++liftMany 2 Ξ) p := by
   have hm := h.shiftE (store' := hideBuilders store) [TypeCtx.valueParam]

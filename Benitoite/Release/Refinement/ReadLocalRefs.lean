@@ -92,9 +92,9 @@ mutual
         Clause.LocalRefsList P B Ψ cs → Clause.LocalRefsList P B Ψ (.mk o n k body nr::cs)
     | fail {Ψ e body} : Comp.LocalRefs P B (hideBuilders Ψ) 0 (fun _ => False) body →
         Clause.LocalRefsList P B Ψ [.fail e body]
-  /-- 通常値の像だけを再帰して検査する。型・述語・snapshot の参照は Transport が保持する。 -/
+  /-- 通常値の像だけを再帰して検査する。型・述語・snapshot の参照は `TransportCore` が保持する。 -/
   inductive Capture.LocalRefs (P : Program) (B : Builtins) : StoreTy → Ctx → List Pred → Capture → Prop where
-    | mk {Ψ Γ Φ cap} : Transport (valEnv cap.env) Γ Φ [] [] →
+    | mk {Ψ Γ Φ cap} : TransportCore (valEnv cap.env) Γ Φ [] [] →
         (∀ i a, Γ[i]? = some (some a) → a.Ordinary → Val.LocalRefs P B Ψ 0 (fun _ => False) (cap.env i)) →
         Capture.LocalRefs P B Ψ Γ Φ cap
 end
@@ -395,7 +395,7 @@ mutual
 
   theorem CaptureOk.localRefs {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
       Capture.LocalRefs P B Ψ Γ Φ cap := by
-    have ht := h.transport
+    have ht := h.core
     match h with
     | .mk _ _ _ _ _ _ hi _ _ _ => exact .mk ht (fun i a ha ho => ImageOk.localRefs (hi i a ha) ho)
   termination_by structural h

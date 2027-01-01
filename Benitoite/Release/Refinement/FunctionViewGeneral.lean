@@ -21,7 +21,7 @@ theorem CaptureOk.termBind_success {P B Ψ R Γ Φ cap} {t : Term} {sort : «Sor
     (hc : CaptureOk P B Ψ R Γ Φ cap) (ht : t.HasSort Γ sort) :
     ∃ u, termBind? (valEnv cap.env).values t = some u ∧
       termBind (valEnv cap.env).values t = u ∧ u.HasSort [] sort := by
-  obtain ⟨u,hu,hs⟩ := Term.hasSort_bind ht _ hc.transport.values hc.transport.references
+  obtain ⟨u,hu,hs⟩ := Term.hasSort_bind ht _ hc.core.values hc.core.references
   exact ⟨u,hu,by simp only [termBind,hu,Option.getD_some],hs⟩
 
 /-- 実際の toTerm? の成功を、型付きの閉じた値と同じ観測へ移す。 -/

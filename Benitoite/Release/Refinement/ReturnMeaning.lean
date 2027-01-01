@@ -123,7 +123,7 @@ theorem StateTyR.normalReturn_meaning {P B σ Eb A s v}
   obtain ⟨Ψ,R,a,e,e1,hs,hq,_,hk,_,_,_,_,hranges⟩ := StateTyR.run_iff.mp h
   have hva := hq.ret_view_typed hP hPB hB hs.wf hs.sorted hs.declared hranges.1 hv
   obtain ⟨hle,_,_,hA⟩ := hk.nil_inv rfl
-  exact ⟨hA, typed_value_meaning_closed hPB.variance (HasTypeVQ.V_Sub₀ hva hle hA.wf hA.sorted hA.declared)⟩
+  exact ⟨hA, typed_value_meaning_closed hPB.variance (HasTypeVQ.V_SubS hva hle hA.wf hA.sorted hA.declared)⟩
 
 /-- 開始の閉包が型 `A` で型付いた実行が正常な返却に至るなら、`A` は閉じた型であり、返却値は `A` の意味を満たす。
 正常な返却は `State.NormalReturn` であり、失敗・終了・未処理のエフェクトで止まった状態を含まない。前提は構成の

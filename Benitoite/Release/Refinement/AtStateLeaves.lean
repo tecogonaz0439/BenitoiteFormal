@@ -79,7 +79,9 @@ theorem StateTyR.at_ok_all {P B σ Eb A q kind name shape bases pattern input in
   have hcodeRanges := hranges.1.code
   rw [hv] at hcodeRanges
   have hcodeRange := at_code_ranges hcodeRanges
-  obtain ⟨Γ,Φ,hcap,hsrc,hle⟩ := hq.at_inputs hv
+  obtain ⟨Γ,Φ,hcap,hsrc,as,has,hle⟩ := hq.at_inputs hv
+  have hle := hcap.closeLe hB.values hle
+  rw [has] at hle
   obtain ⟨herror,himage,hann,hn⟩ := hsrc.result_image (cap := q.capture)
   rw [himage] at hle
   have hix := hp.fixed_index
@@ -160,7 +162,7 @@ theorem StateTyE.at_ok_all {P B σ Eb q kind name shape bases pattern input inde
   exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_ok_all hP hPB hB hσ h hv hp hcurrent hat)
 
 theorem StateTyR.at_error_all {P B σ Eb A q kind name shape bases pattern input index snapshot pat target bound detail k μ}
-    (h : StateTyR P B σ Eb A (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hp : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
     (hcurrent : ∀ ρ, snapshot = some ρ → ρ = σ)
@@ -174,7 +176,7 @@ theorem StateTyR.at_error_all {P B σ Eb A q kind name shape bases pattern input
   have hcodeRanges := hranges.1.code
   rw [hv] at hcodeRanges
   have hcodeRange := at_code_ranges hcodeRanges
-  obtain ⟨Γ,Φ,hcap,hsrc,hle⟩ := hq.at_inputs hv
+  obtain ⟨Γ,Φ,hcap,hsrc,hle⟩ := hq.at_inputs_closed hA hv
   obtain ⟨herror,himage,hann,hn⟩ := hsrc.result_image (cap := q.capture)
   rw [himage] at hle
   rw [hp.fixed_index] at hann hn hle
@@ -197,7 +199,7 @@ theorem StateTyR.at_error_all {P B σ Eb A q kind name shape bases pattern input
 
 /-- 結果型を固定した `StateTyR.at_error_all` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.at_error_all {P B σ Eb q kind name shape bases pattern input index snapshot pat target bound detail k μ}
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyE P B σ Eb (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hp : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
     (hcurrent : ∀ ρ, snapshot = some ρ → ρ = σ)
@@ -207,10 +209,10 @@ theorem StateTyE.at_error_all {P B σ Eb q kind name shape bases pattern input i
     StateTyE P B σ Eb (.run (Closure.pure (.ret (.con shape.error [.scoped name kind (.fixed bound),q.capture.closeTy shape.errorType]
         [.atError (AtError.fromCheck (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target detail)]))) k μ) := by
   obtain ⟨A, h⟩ := h.exists_result
-  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_error_all h hv hp hcurrent hat)
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_error_all hA h hv hp hcurrent hat)
 
 theorem StateTyR.at_prepare_error_all {P B σ Eb A q kind name shape bases pattern input index detail k μ}
-    (h : StateTyR P B σ Eb A (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyR P B σ Eb A (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hat : AtPrepare B q.capture kind name bases pattern input index = .error detail) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
@@ -222,7 +224,7 @@ theorem StateTyR.at_prepare_error_all {P B σ Eb A q kind name shape bases patte
   have hcodeRanges := hranges.1.code
   rw [hv] at hcodeRanges
   have hcodeRange := at_code_ranges hcodeRanges
-  obtain ⟨Γ,Φ,hcap,hsrc,hle⟩ := hq.at_inputs hv
+  obtain ⟨Γ,Φ,hcap,hsrc,hle⟩ := hq.at_inputs_closed hA hv
   obtain ⟨herror,himage,hann,hn⟩ := hsrc.result_image (cap := q.capture)
   rw [himage] at hle
   obtain ⟨hshape,_⟩ := shape_of_at hsrc
@@ -244,7 +246,7 @@ theorem StateTyR.at_prepare_error_all {P B σ Eb A q kind name shape bases patte
 
 /-- 結果型を固定した `StateTyR.at_prepare_error_all` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.at_prepare_error_all {P B σ Eb q kind name shape bases pattern input index detail k μ}
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyE P B σ Eb (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (hat : AtPrepare B q.capture kind name bases pattern input index = .error detail) :
     Step P B σ (.run q k μ) none (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
@@ -252,7 +254,7 @@ theorem StateTyE.at_prepare_error_all {P B σ Eb q kind name shape bases pattern
     StateTyE P B σ Eb (.run (Closure.pure (.ret (.con shape.error [.scoped name kind index,q.capture.closeTy shape.errorType]
         [.atError detail]))) k μ) := by
   obtain ⟨A, h⟩ := h.exists_result
-  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_prepare_error_all h hv hat)
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.at_prepare_error_all hA h hv hat)
 
 end
 end Benitoite.Release.Refinement

@@ -164,7 +164,7 @@ theorem close_error_avoid {externals P B Ψ keys ts v a err lx}
     (shape : a.norm.core = .data "Result" [.base .unit, .opaque err lx])
     (typed : HasTypeV P B Ψ [] [] [] (.con "Result.Error" ts [v]) a) :
     ValueAvoid keys (.con "Result.Error" ts [v]) := by
-  obtain ⟨cd, hc, hn, _, _, hs, us, hT, hu⟩ := typed.inv_con rfl
+  obtain ⟨cd, hc, hn, _, _, hs, us, hT, _, _, hu⟩ := typed.inv_con rfl
   have standard : (StandardModel.program externals).cons "Result.Error" = some ⟨"Result", 2, [.tvar 1]⟩ := rfl
   have same : cd = ⟨"Result", 2, [.tvar 1]⟩ := Option.some.inj (hc.symm.trans (includes.extends_.cons _ _ standard))
   subst same
@@ -191,7 +191,7 @@ theorem pair_value_avoid {externals P B Ψ keys w b bs} (includes : StandardMode
     (typed : HasTypeV P B Ψ [] [] [] w b) (core : b.norm.core = .data "Pair" bs)
     (strings : ∀ t ∈ bs, t.norm.core = .base .string) : ValueAvoid keys w := by
   rcases typed.canonical_data core with ⟨c, ts, vs, rfl⟩ | ⟨detail, rfl⟩
-  · obtain ⟨cd, hc, hn, _, _, hs, us, hT, hu⟩ := typed.inv_con rfl
+  · obtain ⟨cd, hc, hn, _, _, hs, us, hT, _, _, hu⟩ := typed.inv_con rfl
     obtain ⟨owner, rfl⟩ := Ty.data.inj (core.symm.trans hT)
     have standard : (StandardModel.program externals).cons "Pair.Pair" = some ⟨"Pair", 2, [.tvar 0, .tvar 1]⟩ := rfl
     have old := includes.extends_.consData hc owner.symm (Or.inl ⟨"Pair.Pair", _, standard, rfl⟩)
@@ -235,7 +235,7 @@ private theorem closed_pairs (ts : List Ty) :
 private theorem pairs_value_avoid {externals P B Ψ keys v} (includes : StandardModel.Includes externals P)
     (typed : HasTypeV P B Ψ [] [] [] v (.list (.data "Pair" [.base .string, .base .string]))) :
     ValueAvoid keys v := by
-  obtain ⟨vs, b, rfl, each, le⟩ := typed.canonical_list rfl
+  obtain ⟨vs, b, rfl, each, _, _, le⟩ := typed.canonical_list rfl
   obtain ⟨as, core, args⟩ := le.dataCore_source
     (show (Ty.data "Pair" [.base .string, .base .string]).norm.core = .data "Pair" [.base .string, .base .string]
       from rfl)

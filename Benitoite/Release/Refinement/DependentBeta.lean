@@ -87,15 +87,15 @@ theorem ClosureTy.dependent_one {P B Ψ name x a e body v}
 /-- R が some のときも含め、先頭の mark を逆転する。 -/
 theorem ContTy.mark_inv {P B σ Ψ R ε k0 a b Eb Re}
     (h : ContTy P B σ Ψ R ε k0 a b Eb Re) :
-    ∀ k, k0 = .mark :: k → ∃ r R', R = some r ∧ Ty.LeQ P [] .empty [] [] a r ∧ ContTy P B σ Ψ R' ε k r b Eb Re := by
+    ∀ k, k0 = .mark :: k → ∃ r R', R = some r ∧ Ty.ScopedLe P B [] [] [] a r ∧ ContTy P B σ Ψ R' ε k r b Eb Re := by
   induction h with
   | K_Mark h ha => 
     intro k he; cases he
-    exact ⟨_,_,rfl,.refl,h⟩
-  | K_Sub _ hl ih =>
+    exact ⟨_,_,rfl,.ofLe .refl,h⟩
+  | K_Sub _ hl hvs hsub ih =>
     intro k he
     obtain ⟨r,R',hR,hle,hk⟩ := ih k he
-    exact ⟨r,R',hR,.trans hl hle,hk⟩
+    exact ⟨r,R',hR,(Ty.ScopedLe.intro hl hvs hsub).trans hle,hk⟩
   | _ => intro k he; cases he
 
 /-- mark の追加と、既存の mark への併合を一度だけ場合分けする。 -/
@@ -116,7 +116,7 @@ theorem ContTy.markPush {P B σ Ψ R ε k a b Eb Re}
   · rw [hm]; exact .K_Mark h ha
   · obtain ⟨r,R',_,hle,htail⟩ := h.mark_inv tail hk
     rw [hm,hk]
-    exact .K_Mark (.K_Sub₀ htail hle) ha
+    exact .K_Mark (.K_SubS htail hle) ha
 
 theorem Cont.Closed.markPush {k : Cont} (h : k.Closed) : (markPush k).Closed := by
   rcases Refinement.markPush.eq_cons_or_merge k with hm | ⟨_,_,hm⟩
@@ -332,7 +332,7 @@ theorem Builtins.ExternalAssumptions.received_facts
     (hrec : externalReceive P d ts vs out = some (.val v)) (σ : PathEnv)
     (ht : v.toTerm? = some t) :
     HasTypeV P B Ψ [] [] [] v a ∧ v.Ground ∧ v.Adequate σ ∧
-      ∀ p ∈ a.assume, Entails [] .empty [] [] (p.open t) := by
+      ∀ p ∈ a.assume, Ctx.Derives P B Ψ Qempty [] [] [] (p.open t) := by
   obtain ⟨hv,hg,had⟩ := h.received_value hw hd ha hr hrec σ
   exact ⟨hv,hg,had,hv.facts ht⟩
 

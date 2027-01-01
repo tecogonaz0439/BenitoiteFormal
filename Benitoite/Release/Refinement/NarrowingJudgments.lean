@@ -15,15 +15,15 @@ mutual
       (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) :
       HasTypeVQ P B store Q C Δ Ξ v a := by
     match h with
-    | .V_Var hi ho => exact hm.lookup _ _ hi ho
+    | .V_Var hi ho => exact hm.typed _ _ hi ho
     | .V_Const hc => exact .V_Const hc
     | .V_Lam (ps := ps) hn hw hs hb hd =>
       refine .V_Lam hn (by simpa only [hm.length] using hw) (hm.sorted hs) ?_ (hd.context hm.declaration)
-      exact context_comp hb hA hstore.hide ((hm.hide hA hstore).params hA hstore.hide ps)
-        ((hm.hide hA hstore).conditions_params (fun p hp => (hf p hp).hideConts) ps)
+      exact context_comp hb hA hstore.hide ((hm.hide).params ps)
+        ((hm.hide).conditions_params (fun p hp => (hf p hp).hideConts) ps)
     | .V_DependentLam ha hb =>
       exact .V_DependentLam (hm.annotation ha) (context_telBody hb hA hstore.hide
-        (hm.hide hA hstore) (fun p hp => (hf p hp).hideConts))
+        (hm.hide) (fun p hp => (hf p hp).hideConts))
     | .V_Closure ha hw hb => exact .V_Closure (hm.annotation ha) hw hb
     | .V_List he hw hs hd =>
       exact .V_List (context_each he hA hstore hm hf) (by simpa only [hm.length] using hw) (hm.sorted hs) (hd.context hm.declaration)
@@ -56,23 +56,20 @@ mutual
         ⟨by simpa only [hm.length] using ha.wf, hm.sorted ha.sorted, ha.declared.context hm.declaration⟩
     | .V_Super hv hc hmemb hd => exact .V_Super (context_value hv hA hstore hm hf) hc hmemb (hd.context hm.declaration)
     | .V_Normal hv => exact .V_Normal (context_value hv hA hstore hm hf)
-    | .V_Sub (vs := vs) hv hl hw hs hd hvs hdc =>
-      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
-        (B := Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ)) (Ctx.scope_narrow_le vs)
-      change Ty.LeQ P [] _ Δ Ξ (renameTy id _) (renameTy id _) at hl'
-      simp only [renameTy_id] at hl'
-      obtain ⟨j1, j2⟩ := hm.vclaims_justified (fun x hx => (hvs x hx).context hm.toObsMap hf)
-        (hdc.narrow (hm.transport hf))
-      exact .V_Sub (context_value hv hA hstore hm hf) hl' (by simpa only [hm.length] using hw) (hm.sorted hs)
+    | .V_Sub hv hl hw hs hd hvs hdc =>
+      obtain ⟨ws, hws, hfw⟩ := VClaims.facts_append hm.facts hf
+      obtain ⟨j1, j2⟩ := VClaims.justified_narrowWith (fun i a hi ho => (hm.typed i a hi ho).toObsTyped rfl)
+        (fun x hx => (hvs x hx).context hm.toObsMap hf) hws (VClaims.SubOk.narrowWith (ContextMap.core hm) hfw hws.2 hdc)
+      exact .V_Sub (context_value hv hA hstore hm hf) (hl.narrowWith (ContextMap.core hm) hfw) (by simpa only [hm.length] using hw) (hm.sorted hs)
         (hd.context hm.declaration) j1 j2
-    | .V_Refine (vs := vs) hv hi ht hs hw he hda hdp hvs hdc =>
-      obtain ⟨j1, j2⟩ := hm.vclaims_justified (fun x hx => (hvs x hx).context hm.toObsMap hf)
-        (hdc.narrow (hm.transport hf))
+    | .V_Refine hv hi ht hs hw he hda hdp hvs hdc =>
+      obtain ⟨ws, hws, hfw⟩ := VClaims.facts_append hm.facts hf
+      obtain ⟨j1, j2⟩ := VClaims.justified_narrowWith (fun i a hi ho => (hm.typed i a hi ho).toObsTyped rfl)
+        (fun x hx => (hvs x hx).context hm.toObsMap hf) hws (VClaims.SubOk.narrowWith (ContextMap.core hm) hfw hws.2 hdc)
       refine .V_Refine (context_value hv hA hstore hm hf) hi ht ?_ (by simpa only [hm.length] using hw) ?_
         (hda.context hm.declaration) ?_ j1 j2
       · simpa only [upValues_id, predBind_id] using Pred.sorted_bind hs (fun i => some (.var i)) (fun _ h => h) id hm.values hm.references
-      · have he' := ((hm.transport hf).entails_closed he).mono_scopeLe (Ctx.scope_narrow_le (P := P) (Δ := Δ) vs)
-        simpa only [SubstEnv.valuesOnly, predBind_id] using he'
+      · exact he.narrowWith (ContextMap.core hm) hfw
       · simpa only [Option.map_some, Ty.rawSubstV_id, upValues_id, predBind_id] using hdp.bind hm.declaration
   private theorem context_values {P B store Q C Γ Φ vs as}
       (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
@@ -98,7 +95,7 @@ mutual
     match h with
     | .C_BuilderLet ha hk hb hd =>
       exact .C_BuilderLet (hm.annotation ha) hk
-        (context_comp hb hA hstore (hm.none hA hstore) (fun p hp => by
+        (context_comp hb hA hstore (hm.none) (fun p hp => by
           obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
           exact (hf q hq).under_none)) (hd.context hm.declaration)
     | .C_BuilderOp ha hk hr hv => exact .C_BuilderOp (hm.annotation ha) hk hr (context_values hv hA hstore hm hf)
@@ -109,11 +106,11 @@ mutual
     | .C_If hv ht hm' hn =>
       refine .C_If (context_value hv hA hstore hm hf) ht ?_ ?_
       · exact context_comp hm' hA hstore
-          ⟨hm.length,hm.continuations,fun i a hi ho => (hm.lookup i a hi ho).weaken_conditions hA hstore
+          ⟨hm.length,hm.continuations,fun i a hi ho => (hm.lookup i a hi ho).weaken_conditions
             (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ hp)))⟩
           (Entails.conditions_cons hf (.hyp (List.mem_append_right _ List.mem_cons_self)))
       · exact context_comp hn hA hstore
-          ⟨hm.length,hm.continuations,fun i a hi ho => (hm.lookup i a hi ho).weaken_conditions hA hstore
+          ⟨hm.length,hm.continuations,fun i a hi ho => (hm.lookup i a hi ho).weaken_conditions
             (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ hp)))⟩
           (Entails.conditions_cons hf (.hyp (List.mem_append_right _ List.mem_cons_self)))
     | .C_Match hv ho ha hdecl hx =>
@@ -122,7 +119,7 @@ mutual
       obtain ⟨hv,s,hs⟩ := ho t ht
       exact ⟨hv,s,by simpa only [termBind_id] using Term.hasSort_termBind hs _ hm.values hm.references⟩
     | .C_Lazy hb ha =>
-      exact .C_Lazy (context_comp hb hA hstore.hide (hm.hide hA hstore) (fun p hp => (hf p hp).hideConts))
+      exact .C_Lazy (context_comp hb hA hstore.hide (hm.hide) (fun p hp => (hf p hp).hideConts))
         ⟨by simpa only [hm.length] using ha.wf, hm.sorted ha.sorted, ha.declared.context hm.declaration⟩
     | .C_Escape hv ha =>
       exact .C_Escape (context_value hv hA hstore hm hf)
@@ -148,19 +145,16 @@ mutual
     | .C_IssuePathBases b sg hb hk ho hp hr he => exact .C_IssuePathBases b sg hb hk ho hp hr he
     | .C_CheckAt hc => exact .C_CheckAt (context_at_call hc hA hstore hm hf)
     | .C_Normal hb => exact .C_Normal (context_comp hb hA hstore hm hf)
-    | .C_Sub (vs := vs) ht hl hc hw hs hd hvs hdc =>
-      have hl' := hl.rawBind (SubstEnv.valuesOnly (fun i => some (.var i))) (hm.transport hf)
-        (B := Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ)) (Ctx.scope_narrow_le vs)
-      change Ty.LeQ P [] _ Δ Ξ (renameTy id _) (renameTy id _) at hl'
-      simp only [renameTy_id] at hl'
-      obtain ⟨j1, j2⟩ := hm.vclaims_justified (fun x hx => (hvs x hx).context hm.toObsMap hf)
-        (hdc.narrow (hm.transport hf))
-      exact .C_Sub (context_comp ht hA hstore hm hf) hl' hc (by simpa only [hm.length] using hw) (hm.sorted hs)
+    | .C_Sub ht hl hc hw hs hd hvs hdc =>
+      obtain ⟨ws, hws, hfw⟩ := VClaims.facts_append hm.facts hf
+      obtain ⟨j1, j2⟩ := VClaims.justified_narrowWith (fun i a hi ho => (hm.typed i a hi ho).toObsTyped rfl)
+        (fun x hx => (hvs x hx).context hm.toObsMap hf) hws (VClaims.SubOk.narrowWith (ContextMap.core hm) hfw hws.2 hdc)
+      exact .C_Sub (context_comp ht hA hstore hm hf) (hl.narrowWith (ContextMap.core hm) hfw) hc (by simpa only [hm.length] using hw) (hm.sorted hs)
         (hd.context hm.declaration) j1 j2
     | .C_Eff ht hc => exact .C_Eff (context_comp ht hA hstore hm hf) hc
     | .C_Let (a := x) ht hb hd =>
       refine .C_Let (context_comp ht hA hstore hm hf) ?_ (hd.context hm.declaration)
-      have hb' := context_comp hb hA hstore (hm.params hA hstore [x]) (hm.conditions_params hf [x])
+      have hb' := context_comp hb hA hstore (hm.params [x]) (hm.conditions_params hf [x])
       simpa only [List.length_cons, List.length_nil, Nat.zero_add, liftMany_one,
         bindParams, Ctx.extend, List.reverse_cons, List.reverse_nil, List.map_cons, List.map_nil,
         List.nil_append, List.cons_append] using hb'
@@ -178,13 +172,13 @@ mutual
         simpa only [predBind_id] using (hw p hp).map hm.values hm.references hm.declaration
       have hmf := Entails.extend_conditions hf (added := pathFacts obs (matchedTests alts)) (added' := pathFacts obs (matchedTests alts)) (by simp)
       have hef := Entails.extend_conditions hf (added := pathFacts obs (excludedTests alts)) (added' := pathFacts obs (excludedTests alts)) (by simp)
-      have hmm := hm.add_conditions (pathFacts obs (matchedTests alts)) hA hstore
-      have hme := hm.add_conditions (pathFacts obs (excludedTests alts)) hA hstore
-      have hparams := hmm.params hA hstore δ
+      have hmm := hm.add_conditions (pathFacts obs (matchedTests alts))
+      have hme := hm.add_conditions (pathFacts obs (excludedTests alts))
+      have hparams := hmm.params δ
       have hfw' : FactsWF P C (bindParams Δ δ) (fieldFacts δ.length obs links) := by
         intro p hp
         simpa only [predBind_id] using (hfw p hp).map hparams.values hparams.references hparams.declaration
-      have hparamsF := hparams.add_conditions (fieldFacts δ.length obs links) hA hstore
+      have hparamsF := hparams.add_conditions (fieldFacts δ.length obs links)
       have hconds := Entails.extend_conditions (hmm.conditions_params hmf δ) (added := fieldFacts δ.length obs links) (added' := fieldFacts δ.length obs links) (by simp)
       exact .plain hp hvf hfw' hw' (context_comp hb hA hstore hparamsF hconds) (context_arms hs hA hstore hme hef)
     | .guarded (δ := δ) (alts := alts) (p := p) (links := links) hp hvf hfw hw hgp hg hb hs =>
@@ -192,19 +186,19 @@ mutual
         intro p hp
         simpa only [predBind_id] using (hw p hp).map hm.values hm.references hm.declaration
       have hmf := Entails.extend_conditions hf (added := pathFacts obs (matchedTests alts)) (added' := pathFacts obs (matchedTests alts)) (by simp)
-      have hmm := hm.add_conditions (pathFacts obs (matchedTests alts)) hA hstore
-      have hparams := hmm.params hA hstore δ
+      have hmm := hm.add_conditions (pathFacts obs (matchedTests alts))
+      have hparams := hmm.params δ
       have hfw' : FactsWF P C (bindParams Δ δ) (fieldFacts δ.length obs links) := by
         intro p hp
         simpa only [predBind_id] using (hfw p hp).map hparams.values hparams.references hparams.declaration
-      have hparamsF := hparams.add_conditions (fieldFacts δ.length obs links) hA hstore
-      have hguard := hparamsF.hideConts hA hstore
+      have hparamsF := hparams.add_conditions (fieldFacts δ.length obs links)
+      have hguard := hparamsF.hideConts
       have hconds := Entails.extend_conditions (hmm.conditions_params hmf δ) (added := fieldFacts δ.length obs links) (added' := fieldFacts δ.length obs links) (by simp)
       refine .guarded hp hvf hfw' hw' (hguard.annotation hgp)
         (context_comp hg hA hstore hguard (fun p hp => (hconds p hp).hideConts)) ?_
         (context_arms hs hA hstore hm hf)
       exact context_comp hb hA hstore
-        (hparamsF.add_conditions [p.open (.boolean true)] hA hstore)
+        (hparamsF.add_conditions [p.open (.boolean true)])
         (Entails.conditions_cons hconds (.hyp (List.mem_append_right _ List.mem_cons_self)))
   private theorem context_clauses {P B store Q C Γ Φ R eb cs t e L}
       (h : HasTypeClausesQ P B store Q C Γ Φ R eb cs t e L)
@@ -214,12 +208,12 @@ mutual
     match h with
     | .nil => exact .nil
     | .cons (sg := sg) hc hn hN hK hw hb hs =>
-      exact .cons hc hn hN hK hw (context_comp hb hA hstore.hide (hm.clause hA hstore sg t e)
-        (hm.conditions_clause hA hstore hf sg t e)) (context_clauses hs hA hstore hm hf)
+      exact .cons hc hn hN hK hw (context_comp hb hA hstore.hide (hm.clause sg t e)
+        (hm.conditions_clause hf sg t e)) (context_clauses hs hA hstore hm hf)
     | .consRanges (od := od) hd hl hn hN hK hw hb hs =>
       exact .consRanges hd hl hn hN hK hw (fun us hu =>
-        context_comp (hb us hu) hA hstore.hide (hm.clause hA hstore (od.sigR us) t e)
-          (hm.conditions_clause hA hstore hf (od.sigR us) t e)) (context_clauses hs hA hstore hm hf)
+        context_comp (hb us hu) hA hstore.hide (hm.clause (od.sigR us) t e)
+          (hm.conditions_clause hf (od.sigR us) t e)) (context_clauses hs hA hstore hm hf)
   private theorem context_failure {P B store Q C Γ Φ E R cs t e L}
       (h : HasFailureClause P B store Q C Γ Φ E R cs t e L)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
@@ -228,7 +222,7 @@ mutual
     match h with
     | .one ha ht he hb =>
       exact .one (hm.annotation ha) (hm.annotation ht) (fun f hf => hm.annotation (he f hf))
-        (context_comp hb hA hstore.hide (hm.failure hA hstore E) (hm.conditions_failure hA hstore hf E))
+        (context_comp hb hA hstore.hide (hm.failure E) (hm.conditions_failure hf E))
   private theorem context_telArgs {P B store Q C Γ Φ vs t a e}
       (h : HasTypeTelArgsQ P B store Q C Γ Φ vs t a e)
       (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) {Δ Ξ}
@@ -250,7 +244,7 @@ mutual
     match h with
     | .done hb => exact .done (context_comp hb hA hw hm hf)
     | .param (a := a) hb =>
-      exact .param (context_telBody hb hA hw (by simpa only [bindParams_single,List.length_cons,List.length_nil,Nat.zero_add,liftMany_one] using hm.params hA hw [a])
+      exact .param (context_telBody hb hA hw (by simpa only [bindParams_single,List.length_cons,List.length_nil,Nat.zero_add,liftMany_one] using hm.params [a])
         (by simpa only [bindParams_single,List.length_cons,List.length_nil,Nat.zero_add,liftMany_one] using hm.conditions_params hf [a]))
 
   private theorem context_at_call {P B store Q C Γ Φ kind name shape bases pattern input index}
@@ -284,7 +278,7 @@ theorem Ctx.Narrows.conditions {P C Γ Φ Δ Ξ} (h : Ctx.Narrows P C Γ Φ Δ �
   | under _ _ ih | underNone _ ih => exact congrArg (List.map Pred.lift) ih
 
 private theorem Ctx.Narrows.contextMap {P B store Q C Γ Φ Δ Ξ}
-    (h : Ctx.Narrows P C Γ Φ Δ Ξ) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) : ContextMap P B store Q C Γ Δ Ξ := by
+    (h : Ctx.Narrows P C Γ Φ Δ Ξ) : ContextMap P B store Q C Γ Δ Ξ := by
   induction h with
   | @here Γ Φ a b hl haw hw hs hd =>
     constructor
@@ -326,73 +320,73 @@ private theorem Ctx.Narrows.contextMap {P B store Q C Γ Φ Δ Ξ}
         cases hi
         have hoa : a.Ordinary :=
           (hl.notContCore.mpr (Ty.notContCore_of_wf_ordinary hw ((Ty.ordinary_shiftV _ _ _).mp ho))).ordinary
-        have hv : HasTypeVQ P B store Q C (Γ.extend a) (Φ.map Pred.lift) (.var 0) (a.shiftV 1 0) :=
-          .V_Var rfl ((Ty.ordinary_shiftV _ _ _).mpr hoa)
+        have hv : VarTyped P C (Γ.extend a) (Φ.map Pred.lift) 0 (a.shiftV 1 0) :=
+          .var rfl ((Ty.ordinary_shiftV _ _ _).mpr hoa)
         have hm := ShiftMap.outer Γ [a]
         have hl' := hl.rawBind (renEnv (shiftIndex 1 0)) (hm.transport (Ξ := Φ.map Pred.lift) (fun p hp => by
           change Entails [] .empty _ _ p.lift
           exact .hyp (List.mem_append_right _ (List.mem_map.mpr ⟨p,hp,rfl⟩)))) (ScopeLe.refl _)
         change Ty.LeQ P [] .empty (Γ.extend a) (Φ.map Pred.lift) (renameTy (shiftIndex 1 0) a) (renameTy (shiftIndex 1 0) b) at hl'
         rw [renameTy_shiftIndex] at hl'
-        exact .V_Sub₀ hv hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)
+        exact .sub hv hl' (hm.wf hw) (hm.sorted hs) (hm.declared hd)
       | succ i =>
-        exact .V_Var (by simpa only [Ctx.extend, List.getElem?_cons_succ] using hi) ho
+        exact .var (by simpa only [Ctx.extend, List.getElem?_cons_succ] using hi) ho
   | under h a ih =>
-    have hm := ih.params hA hstore [a]
+    have hm := ih.params [a]
     simpa only [List.length_cons, List.length_nil, Nat.zero_add, liftMany_one,
       bindParams, Ctx.extend, List.reverse_cons, List.reverse_nil, List.map_cons, List.map_nil,
       List.nil_append, List.cons_append] using hm
-  | underNone h ih => exact ih.none hA hstore
+  | underNone h ih => exact ih.none
 
 theorem HasTypeVQ.narrow {P B store Q C Γ Φ v a Δ Ξ}
     (h : HasTypeVQ P B store Q C Γ Φ v a) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) :
     HasTypeVQ P B store Q C Δ Ξ v a :=
-  context_value h hA hstore (hn.contextMap hA hstore) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_value h hA hstore (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasTypeVsQ.narrow {P B store Q C Γ Φ vs as Δ Ξ}
     (h : HasTypeVsQ P B store Q C Γ Φ vs as) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) :
     HasTypeVsQ P B store Q C Δ Ξ vs as :=
-  context_values h hA hstore (hn.contextMap hA hstore) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_values h hA hstore (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasTypeEachQ.narrow {P B store Q C Γ Φ vs a Δ Ξ}
     (h : HasTypeEachQ P B store Q C Γ Φ vs a) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) :
     HasTypeEachQ P B store Q C Δ Ξ vs a :=
-  context_each h hA hstore (hn.contextMap hA hstore) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_each h hA hstore (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasTypeCQ.narrow {P B store Q C Γ Φ R m a e L Δ Ξ}
     (h : HasTypeCQ P B store Q C Γ Φ R m a e L) (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) :
     HasTypeCQ P B store Q C Δ Ξ R m a e L :=
-  context_comp h hA hstore (hn.contextMap hA hstore) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_comp h hA hstore (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem TelBodyTy.narrow {P B store Q C Γ Φ t body Δ Ξ}
     (h : TelBodyTy P B store Q C Γ Φ t body)
     (hA : Builtins.ValueAssumptions P B) (hw : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) :
     TelBodyTy P B store Q C Δ Ξ t body :=
-  context_telBody h hA hw (hn.contextMap hA hw) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_telBody h hA hw (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasTypeTelArgsQ.narrow {P B store Q C Γ Φ vs t a e Δ Ξ}
     (h : HasTypeTelArgsQ P B store Q C Γ Φ vs t a e)
     (hA : Builtins.ValueAssumptions P B) (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) :
     HasTypeTelArgsQ P B store Q C Δ Ξ vs t a e :=
-  context_telArgs h hA hstore (hn.contextMap hA hstore)
+  context_telArgs h hA hstore (hn.contextMap)
     (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasTypeArmsQ.narrow {P B store Q C Γ Φ R obs arms a b e L Δ Ξ}
     (h : HasTypeArmsQ P B store Q C Γ Φ R obs arms a b e L)
     (hA : Builtins.ValueAssumptions P B) (hstore : store.WF)
     (hn : Ctx.Narrows P C Γ Φ Δ Ξ) : HasTypeArmsQ P B store Q C Δ Ξ R obs arms a b e L :=
-  context_arms h hA hstore (hn.contextMap hA hstore)
+  context_arms h hA hstore (hn.contextMap)
     (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasTypeClausesQ.narrow {P B store Q C Γ Φ R eb cs t e L Δ Ξ}
     (h : HasTypeClausesQ P B store Q C Γ Φ R eb cs t e L) (hA : Builtins.ValueAssumptions P B)
     (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) : HasTypeClausesQ P B store Q C Δ Ξ R eb cs t e L :=
-  context_clauses h hA hstore (hn.contextMap hA hstore) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_clauses h hA hstore (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem HasFailureClause.narrow {P B store Q C Γ Φ E R cs t e L Δ Ξ}
     (h : HasFailureClause P B store Q C Γ Φ E R cs t e L) (hA : Builtins.ValueAssumptions P B)
     (hstore : store.WF) (hn : Ctx.Narrows P C Γ Φ Δ Ξ) : HasFailureClause P B store Q C Δ Ξ E R cs t e L :=
-  context_failure h hA hstore (hn.contextMap hA hstore) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
+  context_failure h hA hstore (hn.contextMap) (fun _ hp => .hyp (List.mem_append_right _ (hn.conditions ▸ hp)))
 
 theorem ImageOk.narrow {P B store Q C Γ Φ Δ Ξ R0 ν i a}
     (h : ImageOk P B store Q C Γ Φ R0 ν i a)
@@ -404,7 +398,7 @@ theorem ImageOk.narrow {P B store Q C Γ Φ Δ Ξ R0 ν i a}
   | .hidden ho hc => exact .hidden ho hc
   | .contVar he hv hi =>
     obtain ⟨b,t,e,hi,heq⟩ := hi
-    obtain ⟨a',hi',hn,hann⟩ := (hn.contextMap (Q := Q) hA hw).continuations _ _ hi
+    obtain ⟨a',hi',hn,hann⟩ := (hn.contextMap (B := B) (store := store) (Q := Q)).continuations _ _ hi
       (by simp [Ty.Ordinary,Ty.core])
     rcases hann with hsame | ⟨b',t',e',hshape,ha⟩
     · rw [hsame] at hi'

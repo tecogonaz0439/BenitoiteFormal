@@ -13,15 +13,15 @@ theorem HasTypeCQ.inv_let {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : NoFai
       (HasTypeCQ P B Ψ Q C (Γ.extend a) (Φ.map Pred.lift) (R.map (Ty.shiftV 1 0))
           n (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 Δ)) ∧
       (Ty.Declared P C Γ b) ∧
-      Ty.LeQ P [] .empty Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε  := by
+      Ty.ScopedLe P B C Γ Φ b T ∧ Eff.Covers Γ Φ outEff ε  := by
   match h with
   | .C_Let h0 h1 h2 => cases hm; exact ⟨_, _, _, h0, h1, h2, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal h =>
     obtain ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ := h.inv_let hm
-    exact ⟨x0, x1, x2, h0, h1, h2, .trans le (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub h hl he .. =>
+    exact ⟨x0, x1, x2, h0, h1, h2, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub h hl he _ _ _ hvs hsub =>
     obtain ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ := h.inv_let hm
-    exact ⟨x0, x1, x2, h0, h1, h2, .trans le hl.stripScope_nil, he.trans cov⟩
+    exact ⟨x0, x1, x2, h0, h1, h2, .trans le ⟨_, ⟨hvs, hsub⟩, hl⟩, he.trans cov⟩
   | .C_Eff h he =>
     obtain ⟨x0, x1, x2, h0, h1, h2, le, cov⟩ := h.inv_let hm
     exact ⟨x0, x1, x2, h0, h1, h2, le, he.trans cov⟩
@@ -37,15 +37,15 @@ theorem HasTypeCQ.inv_escape {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
       (R = (some r)) ∧
       (HasTypeVQ P B Ψ Q C Γ Φ v r) ∧
       (Ty.Annotation P C Γ a) ∧
-      Ty.LeQ P [] .empty Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε  := by
+      Ty.ScopedLe P B C Γ Φ a T ∧ Eff.Covers Γ Φ outEff ε  := by
   match h with
   | .C_Escape h0 h1 => cases hm; exact ⟨_, _, _, rfl, h0, h1, .refl, Eff.Covers.refl _ _ _⟩
   | .C_Normal h =>
     obtain ⟨x0, x1, x2, hr, h0, h1, le, cov⟩ := h.inv_escape hm
-    exact ⟨x0, x1, x2, hr, h0, h1, .trans le (.convert (Ty.norm_idem _).symm), cov⟩
-  | .C_Sub h hl he .. =>
+    exact ⟨x0, x1, x2, hr, h0, h1, le.trans_le (.convert (Ty.norm_idem _).symm), cov⟩
+  | .C_Sub h hl he _ _ _ hvs hsub =>
     obtain ⟨x0, x1, x2, hr, h0, h1, le, cov⟩ := h.inv_escape hm
-    exact ⟨x0, x1, x2, hr, h0, h1, .trans le hl.stripScope_nil, he.trans cov⟩
+    exact ⟨x0, x1, x2, hr, h0, h1, .trans le ⟨_, ⟨hvs, hsub⟩, hl⟩, he.trans cov⟩
   | .C_Eff h he =>
     obtain ⟨x0, x1, x2, hr, h0, h1, le, cov⟩ := h.inv_escape hm
     exact ⟨x0, x1, x2, hr, h0, h1, le, he.trans cov⟩
@@ -59,20 +59,20 @@ theorem HasTypeCQ.inv_escape {P : Program} {B : Builtins} {Ψ : StoreTy} {Q : No
 theorem HasTypeCQ.inv_app {P B Ψ Q C Γ Φ R code T E L f ws}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code T E L) (hm : code = .app f ws) :
     (∃ ns ps r e, HasTypeVQ P B Ψ Q C Γ Φ f (.fn ns ps r e) ∧
-      HasTypeVsQ P B Ψ Q C Γ Φ ws ps ∧ Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e) ∨
+      HasTypeVsQ P B Ψ Q C Γ Φ ws ps ∧ Ty.ScopedLe P B C Γ Φ r T ∧ Eff.Covers Γ Φ E e) ∨
     (∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
-      HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧ Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e) := by
+      HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧ Ty.ScopedLe P B C Γ Φ r T ∧ Eff.Covers Γ Φ E e) := by
   match h with
   | .C_App hf hs => cases hm; exact .inl ⟨_,_,_,_,hf,hs,.refl,.refl _ _ _⟩
   | .C_DependentApp hf hs => cases hm; exact .inr ⟨_,_,_,hf,hs,.refl,.refl _ _ _⟩
   | .C_Normal h =>
     rcases h.inv_app hm with ⟨ns,ps,r,e,hf,hs,le,cov⟩ | ⟨t,r,e,hf,hs,le,cov⟩
-    · exact .inl ⟨ns,ps,r,e,hf,hs,.trans le (.convert (Ty.norm_idem _).symm),cov⟩
-    · exact .inr ⟨t,r,e,hf,hs,.trans le (.convert (Ty.norm_idem _).symm),cov⟩
-  | .C_Sub h hl he .. =>
+    · exact .inl ⟨ns,ps,r,e,hf,hs,le.trans_le (.convert (Ty.norm_idem _).symm),cov⟩
+    · exact .inr ⟨t,r,e,hf,hs,le.trans_le (.convert (Ty.norm_idem _).symm),cov⟩
+  | .C_Sub h hl he _ _ _ hvs hsub =>
     rcases h.inv_app hm with ⟨ns,ps,r,e,hf,hs,le,cov⟩ | ⟨t,r,e,hf,hs,le,cov⟩
-    · exact .inl ⟨ns,ps,r,e,hf,hs,.trans le hl.stripScope_nil,he.trans cov⟩
-    · exact .inr ⟨t,r,e,hf,hs,.trans le hl.stripScope_nil,he.trans cov⟩
+    · exact .inl ⟨ns,ps,r,e,hf,hs,.trans le ⟨_, ⟨hvs, hsub⟩, hl⟩,he.trans cov⟩
+    · exact .inr ⟨t,r,e,hf,hs,.trans le ⟨_, ⟨hvs, hsub⟩, hl⟩,he.trans cov⟩
   | .C_Eff h he =>
     rcases h.inv_app hm with ⟨ns,ps,r,e,hf,hs,le,cov⟩ | ⟨t,r,e,hf,hs,le,cov⟩
     · exact .inl ⟨ns,ps,r,e,hf,hs,le,he.trans cov⟩
@@ -141,14 +141,14 @@ theorem HasTypeCQ.app_tel {P B Ψ Q C Γ Φ R code T E L f ws}
     (hΓ : CaptureContextRegular P C Γ) :
     ∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧
-      Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
+      Ty.ScopedLe P B C Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
   rcases h.inv_app hm with ⟨ns,ps,r,e,hf,args,le,cov⟩ | ⟨t,r,e,hf,args,le,cov⟩
   · have ann := open_value_annotation hw hs hd hΓ hf
     have tel := args.toTel_in_context ann
     have same := Ty.norm_toTel (r := r.norm) (e := Eff.norm e) ann.norm.wf.1
     have fann := ann.norm.toTel
     refine ⟨_,_,_,hf.V_Sub₀ (.convert ?_) fann.wf fann.sorted fann.declared,tel,
-      .trans (.convert (Ty.norm_idem _)) le,?_⟩
+      Ty.ScopedLe.le_trans (.convert (Ty.norm_idem _)) le,?_⟩
     · exact (Ty.norm_idem _).symm.trans same.symm
     · exact Eff.covers_norm_right.mpr cov
   · exact ⟨t,r,e,hf,args,le,cov⟩

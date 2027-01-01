@@ -35,11 +35,11 @@ private theorem close_external {P B Ψ Q C Γ Φ Rs m a e L cap R f ts vs}
       rw [Capture.closeTel,Tel.bind_values_of_wf_zero ht0.wf,Tel.norm_idem]
     rw [hec] at ha
     exact .C_External hf hdecl had (by simpa only [List.map_nil,typeEnv_nil,Tel.bind,Tel.rawBind_id] using ha)
-  | .C_Sub hb hl he hwf hsort hdecl _ _ =>
+  | .C_Sub hb hl he hwf hsort hdecl hvs hsub =>
     have hh := close_external (hranges := hranges) hb hP hPB hB hw hs hd hc hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .C_SubS hh (hc.closeLe hB.values (.intro hl hvs hsub))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     simpa only [Capture.closeTy,substTyValues_norm_source] using
@@ -80,7 +80,7 @@ private theorem external_inputs {P B Ψ Q C Γ Φ R m a e L f ts vs d}
     (hQ : Q = Qempty) (hC : C = []) (hΓ : Γ = []) (hΦ : Φ = [])
     (hm : m = .externalCall f ts vs) (hd : P.externalFunction f = some d)
     (hg : ∀ v∈vs,v.Ground) :
-    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef := by
+    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e ef := by
   match h with
   | .C_External hd' hw ha hs =>
     subst Q C Γ Φ
@@ -90,19 +90,19 @@ private theorem external_inputs {P B Ψ Q C Γ Φ R m a e L f ts vs d}
     subst ts
     have hn : Tel.norm (Tel.bind (typeEnv []) d.parameters) = Tel.bind (typeEnv []) d.parameters := Tel.norm_idem _
     obtain ⟨hr,he⟩ := hs.normal hn
-    refine ⟨_,_,⟨ha,hs,hg,?_,⟨hs.resultAnnotation.wf,hr⟩,⟨hs.effect_wf,he⟩⟩,.refl,.refl _ _ _⟩
+    refine ⟨_,_,⟨ha,hs,hg,?_,⟨hs.resultAnnotation.wf,hr⟩,⟨hs.effect_wf,he⟩⟩,.ofLe .refl,.refl _ _ _⟩
     intro t ht; cases ht
-  | .C_Sub hb hl he _ _ _ _ _ =>
+  | .C_Sub hb hl he _ _ _ hvs hsub =>
     obtain ⟨r,ef,ha,hle,hcov⟩ := external_inputs hb hQ hC hΓ hΦ hm hd hg
     subst Q C Γ Φ
-    exact ⟨r,ef,ha,.trans hle hl.stripScope_nil,he.trans hcov⟩
+    exact ⟨r,ef,ha,hle.trans (.intro hl hvs hsub),he.trans hcov⟩
   | .C_Eff hb he =>
     obtain ⟨r,ef,ha,hle,hcov⟩ := external_inputs hb hQ hC hΓ hΦ hm hd hg
     subst Q C Γ Φ
     exact ⟨r,ef,ha,hle,he.trans hcov⟩
   | .C_Normal hb =>
     obtain ⟨r,ef,ha,hle,hcov⟩ := external_inputs hb hQ hC hΓ hΦ hm hd hg
-    exact ⟨r,ef,ha,.trans hle (.convert (Ty.norm_idem _).symm),hcov⟩
+    exact ⟨r,ef,ha,hle.trans_le (.convert (Ty.norm_idem _).symm),hcov⟩
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
     .C_Match .. | .C_Lazy .. | .C_Escape .. | .C_Use .. | .C_Handle .. | .C_Handle_Fail .. |
     .C_Resume .. | .C_ResumeL .. | .C_ResumeNorm .. | .C_ResumeLNorm .. | .C_Meth .. | .C_MethR .. |
@@ -114,7 +114,7 @@ theorem ClosureTy.external_view_inputs {P B Ψ R q a e f ts vs d}
     (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ)
     (hq : ClosureTy P B Ψ [] R q a e) (hranges : q.RangesClosed) (hc : q.ClosedAt 0)
     (hv : q.view = .externalCall f ts vs) (hf : P.externalFunction f = some d) :
-    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef :=
+    ∃ r ef, ExternalArgs P B Ψ d ts vs r ef ∧ Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e ef :=
   external_inputs (hq.external_view_typed (hranges := hranges) hP hPB hB hw hs hd hv) rfl rfl rfl rfl rfl hf
     (fun v hh => hq.view_read_ground hc (by simpa only [hv,Comp.readValues] using hh))
 
@@ -196,7 +196,7 @@ private theorem external_apply {P B Ψ Q C Γ Φ R m a e L f ts vs}
     cases Option.some.inj hu
     obtain ⟨r,ef,ha',hle,hcov⟩ := ha.pullback hi.result ht
     have he : instantiatedTel d.parameters ts [] = Tel.bind (typeEnv ts) d.parameters := rfl
-    exact .C_Sub₀ (.C_External hd hw had (by rw [←he]; exact ha')) hle hcov
+    exact .C_SubS (.C_External hd hw had (by rw [←he]; exact ha')) hle hcov
       ha.resultAnnotation.wf ha.resultAnnotation.sorted ha.resultAnnotation.declared
   | .C_App hv ha =>
     subst Q C Γ Φ
@@ -207,14 +207,14 @@ private theorem external_apply {P B Ψ Q C Γ Φ R m a e L f ts vs}
     have hs := ha.toTel_normal hann
     rw [←Tel.norm_toTel] at hs
     obtain ⟨r,ef,ha',hle,hcov⟩ := hs.pullback hi.result
-      (.tail ht (TelLe.of_norm_eq (Tel.norm_idem _).symm))
-    exact .C_Sub₀ (.C_External hd hw had ha')
-      (.trans hle (.convert (Ty.norm_idem _))) (Eff.covers_norm_left.mp hcov)
+      (ht.trans_closure (.tail .refl (TelLe.of_norm_eq (Tel.norm_idem _).symm)))
+    exact .C_SubS (.C_External hd hw had ha')
+      (hle.trans_le (.convert (Ty.norm_idem _))) (Eff.covers_norm_left.mp hcov)
       hann.wf.2.2.1 hann.sorted.2.1 hann.declared.2.1
-  | .C_Sub hb hl he hw hs hd _ _ =>
+  | .C_Sub hb hl he hw hs hd hvs hsub =>
     have hh := external_apply hb hQ hC hΓ hΦ hm
     subst Q C Γ Φ
-    exact .C_Sub₀ hh hl.stripScope_nil he hw hs hd
+    exact .C_Sub hh hl he hw hs hd hvs hsub
   | .C_Eff hb he =>
     have hh := external_apply hb hQ hC hΓ hΦ hm
     subst Q C Γ Φ

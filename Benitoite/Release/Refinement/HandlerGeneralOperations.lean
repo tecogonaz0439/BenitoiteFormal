@@ -24,7 +24,7 @@ theorem HandlerGeneral.handle_no_failure {P B σ Ψ R e frames a b Eb Re cap cs 
     handles cs .fail = false := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ _ ih => exact ih he
+  | K_Sub _ _ _ _ ih => exact ih he
   | K_Handle ht hc hb hcap hcs hR hty hec heb ha has hr had ih =>
     cases k1 with
     | nil => cases he; exact HandlerGeneral.clauses_no_fail hcs
@@ -169,7 +169,7 @@ theorem StateTyR.operation_all_ranges {P B σ Eb A q o ts rs ws k μ k1 cs k2 c 
   have hlocD : LocTy.Declared P (.cont r t ec Rh) :=
     ⟨hra.declared,han.declared.1,han.declared.2,fun r hr' => (hr r hr').declared⟩
   have hs' := hs.allocate_continuation hB.values hf hlocWF hra.sorted han.sorted.1 han.sorted.2 hlocD
-    ⟨k1,hcap,cs,rfl⟩ ⟨R,e,.K_Sub₀ hks hle⟩
+    ⟨k1,hcap,cs,rfl⟩ ⟨R,e,.K_SubS hks hle⟩
   have hnone : Ψ l = none := by
     cases hh : Ψ l with
     | none => rfl
@@ -383,11 +383,11 @@ private theorem close_resume_aux {P B Ψ Q C Γ Φ Rs m a e L cap R kv v}
     change Eff.norm _ = _ at hn
     simpa only [closeVal,hn] using
       (HasTypeCQ.C_ResumeLNorm (Δ := []) hl heR hv' (hd _ _ hl).2.1.norm)
-  | .C_Sub hb hl he hwf hsort hdecl _ _ =>
+  | .C_Sub hb hl he hwf hsort hdecl hvs hsub =>
     have hh := close_resume_aux (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .C_SubS hh (hc.closeLe hB.values (.intro hl hvs hsub))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := close_resume_aux (hranges := hranges) hb hP hPB hB hw hs hd hc hr hQ hC hm
@@ -417,16 +417,16 @@ termination_by structural h
 private theorem resume_inv {P B Ψ Q C Γ Φ R code a e L l v}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code a e L) (he : code = .resume (.loc l) v) :
     ∃ x t ec r, Ψ l = some (.cont x t ec r) ∧ r.map Ty.norm = R.map Ty.norm ∧
-      HasTypeVQ P B Ψ Q C Γ Φ v x.norm ∧ Ty.LeQ P [] .empty Γ Φ t.norm a ∧ Eff.Covers Γ Φ e ec := by
+      HasTypeVQ P B Ψ Q C Γ Φ v x.norm ∧ Ty.ScopedLe P B C Γ Φ t.norm a ∧ Eff.Covers Γ Φ e ec := by
   match h with
-  | .C_ResumeL hl hv hd => cases he; exact ⟨_,_,_,_,hl,rfl,hv.V_Normal,.convert (Ty.norm_idem _),.refl _ _ _⟩
-  | .C_ResumeLNorm hl hr hv hd => cases he; exact ⟨_,_,_,_,hl,hr,hv,.refl,Eff.covers_norm_left.mpr (.refl _ _ _)⟩
-  | .C_Sub hh hl hc _ _ _ _ _ =>
+  | .C_ResumeL hl hv hd => cases he; exact ⟨_,_,_,_,hl,rfl,hv.V_Normal,.ofLe (.convert (Ty.norm_idem _)),.refl _ _ _⟩
+  | .C_ResumeLNorm hl hr hv hd => cases he; exact ⟨_,_,_,_,hl,hr,hv,.ofLe .refl,Eff.covers_norm_left.mpr (.refl _ _ _)⟩
+  | .C_Sub hh hl hc _ _ _ hvs hsub =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
-    exact ⟨x,t,ec,r,hp,hr,hv,.trans hle hl.stripScope_nil,hc.trans hcov⟩
+    exact ⟨x,t,ec,r,hp,hr,hv,hle.trans (.intro hl hvs hsub),hc.trans hcov⟩
   | .C_Normal hh =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
-    exact ⟨x,t,ec,r,hp,hr,hv,.trans hle (.convert (Ty.norm_idem _).symm),hcov⟩
+    exact ⟨x,t,ec,r,hp,hr,hv,hle.trans_le (.convert (Ty.norm_idem _).symm),hcov⟩
   | .C_Eff hh hc =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
     exact ⟨x,t,ec,r,hp,hr,hv,hle,hc.trans hcov⟩
@@ -475,12 +475,12 @@ theorem StateTyR.resume_all {P B σ Eb A q l v k μ saved}
   subst r
   obtain ⟨x',t',ec',r',hp',hend,R0,e0,hks⟩ := hs.cell l _ hl
   cases Option.some.inj (hp'.symm.trans hp)
-  have ht := hks.resume_append hend (.trans (.convert (Ty.norm_idem _).symm) hle) hk
+  have ht := hks.resume_append hend (.le_trans (.convert (Ty.norm_idem _).symm) hle) hk
     (he.covers.trans hcov)
   have hxa : Ty.Annotation P [] [] x.norm :=
     ⟨Ty.wf_norm (hs.wf l _ hp).1,Ty.sorted_norm (hs.sorted l _ hp).1,(hs.declared l _ hp).1.norm⟩
   have ht' := ContTy.K_Sub₀ ht (Ty.LeQ.convert (Ty.norm_idem x))
-  obtain ⟨R'',hRn,ht''⟩ := ht'.normal_return_tail rfl x.norm hxa (Ty.norm_idem _) .refl
+  obtain ⟨R'',hRn,ht''⟩ := ht'.normal_return_tail rfl x.norm hxa (Ty.norm_idem _) (.ofLe .refl)
   have hra := ContTy.return_annotation ht'' rfl
   have hq' := ClosureTy.pure (.C_Return (R := R'') hv') hxa.done_empty
     (fun r hh => ⟨(hra r hh).wf,(hra r hh).declared⟩) (Ty.norm_idem _) hRn

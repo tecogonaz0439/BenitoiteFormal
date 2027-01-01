@@ -2,6 +2,7 @@ import Benitoite.Release.Refinement.ConstraintAssumptions
 import Benitoite.Release.Refinement.ProgramTyping
 import Benitoite.Release.Refinement.ValueFacts
 import Benitoite.Release.Refinement.Context.Declarations
+import Benitoite.Release.Refinement.CaptureApplicationAlgebra
 
 /-! # 標準契約の有限な分類と正常応答の事実 -/
 namespace Benitoite.Release.Refinement
@@ -59,6 +60,22 @@ theorem Row.definition_tel {r : Row} {d : Def} (h : r.definition = some d) :
 
 end StandardContracts
 
+/-- 閉じた型の事実を閉じた項で開いた述語は、閉じている。 -/
+private theorem assume_open_closed {a : Ty} {nr nt : Nat} {t : Term} (ha : a.WF nr nt 0) (ht : termWF 0 t) :
+    ∀ r ∈ a.assume, (r.open t).WF 0 := by
+  intro r hr
+  have hr1 : r.WF 1 := by
+    rw [Ty.assume_of_wf ha] at hr
+    rcases List.mem_append.mp hr with hr | hr
+    · unfold Ty.carrierFacts at hr
+      split at hr <;> simp only [integerBounds, List.mem_cons, List.not_mem_nil, or_false] at hr <;>
+        (try rcases hr with rfl | rfl) <;> (try subst hr) <;> simp [Pred.WF, Pred.VarsIn, Term.VarsIn]
+    · exact Ty.refinementPredicates_wf a ha r hr
+  refine Pred.wf_bind hr1 _ (fun i hi u hu => ?_)
+  cases i with
+  | zero => simp only [Option.some.injEq] at hu; subst hu; exact ht
+  | succ j => omega
+
 /-- 同じ実引数・同じ正常応答の型付けから、結果の最外の事実を読む。 -/
 theorem normal_reply_facts {P B Ψ b sg ts es rs ws a e out v t}
     (hB : B.CoreAssumptions P)
@@ -66,7 +83,7 @@ theorem normal_reply_facts {P B Ψ b sg ts es rs ws a e out v t}
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (hd : B.delta b ts es rs ws = some out)
     (hv : out = .val v) (ht : v.toTerm? = some t) :
-    ∀ r ∈ a.assume, Entails [] .empty [] [] (r.open t) := by
+    ∀ r ∈ a.assume, Ctx.Derives P B Ψ Qempty [] [] [] (r.open t) := by
   obtain ⟨o, ho, _, typed, _⟩ := hB.delta_typed Ψ b sg ts es rs ws a e hs hk args
   cases Option.some.inj (hd.symm.trans ho)
   subst out
@@ -79,16 +96,20 @@ theorem normal_reply_facts_at {P B Ψ b sg ts es rs ws a e v t}
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (hd : B.delta b ts es rs ws = some (.val v)) (ht : v.toTerm? = some t)
     (ν : ObservationEnv) :
-    ∀ r ∈ a.assume, Entails [] .empty [] [] (predBind ν (r.open t)) := by
+    ∀ r ∈ a.assume, Ctx.Derives P B Ψ Qempty [] [] [] (predBind ν (r.open t)) := by
   intro r hr
-  simpa only [List.map_nil] using (normal_reply_facts hB hs hk args hd rfl ht r hr).bind ν
+  obtain ⟨o, ho, _, typed, _⟩ := hB.delta_typed Ψ b sg ts es rs ws a e hs hk args
+  cases Option.some.inj (hd.symm.trans ho)
+  rw [Pred.bind_closed (assume_open_closed args.arguments.result_annotation.wf
+    (Val.observation_wf typed.2 ht) r hr) ν]
+  exact normal_reply_facts hB hs hk args hd rfl ht r hr
 
 /-- 同じ7を返したδから得る事実を、開いた項の像にも渡せる。 -/
 example {P B Ψ b sg ts es rs ws a e}
     (hB : B.CoreAssumptions P) (hs : B.sig b = some sg) (hk : sg.kind = .pure)
     (args : BuiltinArgs P B Ψ b sg ts es rs ws a e)
     (hd : B.delta b ts es rs ws = some (.val (.const (.integer ⟨7,by decide⟩)))) :
-    ∀ r ∈ a.assume, Entails [] .empty [] []
+    ∀ r ∈ a.assume, Ctx.Derives P B Ψ Qempty [] [] []
       (predBind (fun i => some (.add (.var i) (.integer 1))) (r.open (.integer 7))) :=
   normal_reply_facts_at hB hs hk args hd rfl _
 

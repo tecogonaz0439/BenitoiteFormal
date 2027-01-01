@@ -175,40 +175,23 @@ mutual
       subst Q C
       exact .V_Super (ih0) hclass hmem
         (hdecl.bind_values hc.substOk.declaration)
-    | .V_Sub hv hl hwf hsort hdecl _ _ =>
+    | .V_Sub hv hl hwf hsort hdecl hvs hsub =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-      exact .V_Sub₀ (ih0)
-        (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)) ht.wf ht.sorted ht.declared
+      exact .V_SubS ih0 (hc.closeLe hB.values (.intro hl hvs hsub)) ht.wf ht.sorted ht.declared
     | .V_Normal hv =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
       simpa only [Capture.closeTy, substTyValues_norm_source] using
         ih0
-    | .V_Refine (a := a) (t := t) (p := p) hv hi ht hsort hwf he hda hdp _ _ =>
+    | .V_Refine hv hi ht hsort _ he hda hdp hvs hsub =>
       have ih0 := close_value_aux hP hPB hB hw hs hd hc hranges hv hQ hC
       subst Q C
-      have tr := hc.transport
-      have hsort' := Pred.sorted_bind hsort (valEnv cap.env).values
-        (fun _ h => Ty.hasSort_bind h (valEnv cap.env))
-        (fun h => Ty.ordinary_bind h (valEnv cap.env) tr.typeImages) tr.values tr.references
-      rw [show cap.closeTy (.refined a p) =
-        (Ty.refined (cap.closeTy a) (predBind (upValues (valEnv cap.env).values) p)).norm from by
-          simp only [Capture.closeTy, substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Ty.norm_idem]]
-      apply HasTypeVQ.V_Normal
-      refine .V_Refine₀ (t := termBind (valEnv cap.env).values t) (ih0)
-        (Ty.hasSort_bind hi (valEnv cap.env)) ?_ hsort' (Pred.wf_of_sorted hsort') ?_
-        (hda.bind_values hc.substOk.declaration) (hdp.bind_values hc.substOk.declaration)
-      · rw [closeVal_observation]
-        exact hc.substOk.observation hv hi ht LocalRef.bound
-      · obtain ⟨u,hu,hus⟩ := hv.observation hi
-        cases hu.symm.trans ht
-        obtain ⟨u,hu,_⟩ := Term.hasSort_bind hus _ tr.values tr.references
-        have hsuccess : termBind? (valEnv cap.env).values t = some (termBind (valEnv cap.env).values t) := by
-          simp only [termBind, hu, Option.getD_some]
-        rw [←predBind_open_of_some _ p t _ hsuccess]
-        exact tr.entails he.stripScope_nil
+      exact HasTypeVQ.refine_valueSubst hv ih0 hB.values hc.substOk.images
+        (fun p hp => hc.conditions p (List.mem_append_right _ hp))
+        (fun hu _ => by rw [closeVal_observation]; exact hc.substOk.observation hv hi hu LocalRef.bound)
+        hi ht hsort he hda hdp hvs hsub
     | hleaf@(.V_Var ..) | hleaf@(.V_Const ..) | hleaf@(.V_Closure ..) | hleaf@(.V_Fun ..) | hleaf@(.V_Prim ..) | hleaf@(.V_Op ..) | hleaf@(.V_OpR ..) |
       hleaf@(.V_ExternalRef ..) | hleaf@(.V_ExternalHandle ..) | hleaf@(.V_PathBases ..) | hleaf@(.V_ScopePattern ..) |
       hleaf@(.V_Checked ..) | hleaf@(.V_CheckedRequest ..) | hleaf@(.V_CheckedAt ..) | hleaf@(.V_AtError ..) |

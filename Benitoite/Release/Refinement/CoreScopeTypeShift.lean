@@ -5,8 +5,8 @@ import Benitoite.Release.Refinement.CoreScopeTransport
 
 /-! # 核の照会の範囲と型の変数のずらし
 
-型の変数のずらしの判断が主張の列 `vs` を運ぶための補題を置く。値は `Val.shiftEAt` で、型付けの型と主張の型は
-`shiftTypes` でずらし、項は変えない。
+型の変数のずらしの判断が主張の列 `vs` を運ぶための補題を置く。型付けの型と主張の型は `shiftTypes` でずらし、
+項は変えない。
 -/
 
 namespace Benitoite.Release.Refinement

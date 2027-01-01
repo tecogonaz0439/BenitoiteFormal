@@ -87,7 +87,7 @@ theorem ContTy.localRefs {P B σ Ψ R e k a b Eb Re places}
     · refine ⟨_,_,_,_,_,_,_,_,_,_,_,_,hcap,hcap.localRefs,hv,hs,hl,hval,har,?_,hbody.localRefs hΨ⟩
       rw [har]; exact hs.localRefs (hl.resolved hΨ) hΨ
     · exact ih f hf
-  | K_Sub _ _ ih => exact ih
+  | K_Sub _ _ _ _ ih => exact ih
 
 theorem StoreOk.builder_places {P B σ Ψ μ} (h : StoreOk P B σ Ψ μ) : Ψ.BuilderPlaces (BuilderLive μ) := by
   intro l kind hl

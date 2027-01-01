@@ -77,15 +77,14 @@ theorem comparison_whole_true {Φ : List Pred} {left right result : Term}
   · exact .hyp List.mem_cons_self
 
 /-- C_Let が文脈に置く二つの篩の事実を、元の比較契約へ組み合わせる。 -/
-theorem comparison_known {B Ψ Γ Φ value left right term}
-    (typed : HasTypeVQ recordProgram B Ψ Qempty [] Γ Φ value (comparisonType left right))
-    (observed : value.toTerm? = some term) :
-    Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) ((comparisonPredicate left right).open term) := by
+theorem comparison_known {Γ : Ctx} {Φ : List Pred} {i : Nat} {left right : Term}
+    (typed : Γ[i]? = some (some (comparisonType left right))) :
+    Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) ((comparisonPredicate left right).open (.var i)) := by
   apply Entails.and_intro
-  · exact typed.facts observed _ (by simp [comparisonType,comparisonPredicate,Ty.assume,
-      Ty.carrierFacts,Ty.core,Ty.refinementPredicates,Pred.conjuncts])
-  · exact typed.facts observed _ (by simp [comparisonType,comparisonPredicate,Ty.assume,
-      Ty.carrierFacts,Ty.core,Ty.refinementPredicates,Pred.conjuncts])
+  · exact .hyp (List.mem_append_left _ (Ctx.mem_facts.mpr ⟨i, _, _, typed, by simp [comparisonType,
+      comparisonPredicate,Ty.assume,Ty.carrierFacts,Ty.core,Ty.refinementPredicates,Pred.conjuncts], rfl⟩))
+  · exact .hyp (List.mem_append_left _ (Ctx.mem_facts.mpr ⟨i, _, _, typed, by simp [comparisonType,
+      comparisonPredicate,Ty.assume,Ty.carrierFacts,Ty.core,Ty.refinementPredicates,Pred.conjuncts], rfl⟩))
 
 private theorem comparison_instantiated :
     instantiatedTel (Tel.instR [] comparisonSignature.tel) [] [] =

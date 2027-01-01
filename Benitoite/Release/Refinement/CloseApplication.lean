@@ -68,11 +68,11 @@ theorem HasTypeCQ.close_app_aux {P B Ψ Q C Γ Φ Rs m a e L cap R f vs}
         Tel.norm_idem]
     rw [he] at hf'
     exact .C_DependentAppNorm hf' hv'
-  | .C_Sub hb hl he hwf hsort hdecl _ _ =>
+  | .C_Sub hb hl he hwf hsort hdecl hvs hsub =>
     have hh := hb.close_app_aux hP hPB hB hw hs hd hc hranges hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .C_SubS hh (hc.closeLe hB.values (.intro hl hvs hsub))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := hb.close_app_aux hP hPB hB hw hs hd hc hranges hQ hC hm Rt
@@ -174,11 +174,11 @@ theorem HasTypeCQ.close_method_aux_ranges {P B Ψ Q C Γ Φ Rs m a e L cap R v n
     have ha' := hc.substOk.annotation ha
     change HasTypeVQ P B Ψ Qempty [] [] [] (closeVal cap v) (.dict _ (cap.closeTy τ)) at hv'
     exact .C_MethR hv' hcl hmethod hn hsat' hi' hr' hargs' hvs' ha' hfit
-  | .C_Sub hb hl he hwf hsort hdecl _ _ =>
+  | .C_Sub hb hl he hwf hsort hdecl hvs hsub =>
     have hh := hb.close_method_aux_ranges hP hPB hB hw hs hd hc hranges hQ hC hm Rt
     subst Q C
     have ht := hc.substOk.annotation (Ty.Annotation.mk hwf hsort hdecl)
-    exact .C_Sub₀ hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact .C_SubS hh (hc.closeLe hB.values (.intro hl hvs hsub))
       (he.bind (valEnv cap.env)) ht.wf ht.sorted ht.declared
   | .C_Normal hb =>
     have hh := hb.close_method_aux_ranges hP hPB hB hw hs hd hc hranges hQ hC hm Rt

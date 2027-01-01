@@ -38,6 +38,33 @@ theorem CaptureOk.addEntailed {P B Ψ R Γ Φ cap p}
         · exact Entails.ofEmpty hf
         · exact hfact q (List.mem_append_right _ hq)
 
+/-- 正当化した主張の列を足した範囲の閉じた導出も、捕捉へ追加できる。捕捉の主張の列は、足した列を後ろに並べた
+列にする。 -/
+theorem CaptureOk.addDerived {P B Ψ R Γ Φ cap p store Q}
+    (hc : CaptureOk P B Ψ R Γ Φ cap)
+    (hp : Pred.WellFormed P [] Γ p)
+    (hf : Ctx.Derives P B store Q [] [] [] (predBind (valEnv cap.env).values p)) :
+    CaptureOk P B Ψ R Γ (p :: Φ) cap := by
+  obtain ⟨ws, hws, hf⟩ := hf
+  match hc with
+  | .mk (vs := vs) hw hn hh hs hΦ hg hi hfact hcvs hcdc =>
+    have hj := VClaims.Justified.append (⟨hcvs, hcdc⟩ : VClaims.Justified P B [] [] [] vs) hws
+    have hl : ScopeLe (Ctx.scope P [] vs).closedPart (Ctx.scope P [] (vs ++ ws)).closedPart :=
+      (Ctx.scope_mono_claims fun _ hz => List.mem_append_left _ hz).closedPart
+    have hr : ScopeLe (Ctx.scope P [] ws).closedPart (Ctx.scope P [] (vs ++ ws)).closedPart :=
+      (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ hz).closedPart
+    refine .mk (vs := vs ++ ws) hw hn hh hs ?_ hg hi ?_ hj.1 hj.2
+    · intro q hq
+      rcases List.mem_cons.mp hq with rfl | hq
+      · exact ⟨hp.wf,hp.sorted,hp.declared⟩
+      · exact hΦ q hq
+    · intro q hq
+      rcases List.mem_append.mp hq with hq | hq
+      · exact (hfact q (List.mem_append_left _ hq)).mono_scopeLe hl
+      · rcases List.mem_cons.mp hq with rfl | hq
+        · exact hf.mono_scopeLe hr
+        · exact (hfact q (List.mem_append_right _ hq)).mono_scopeLe hl
+
 theorem CaptureOk.addEvaluated {P B Ψ R Γ Φ cap p}
     (hc : CaptureOk P B Ψ R Γ Φ cap)
     (hp : Pred.WellFormed P [] Γ p)
@@ -61,11 +88,20 @@ theorem CaptureOk.addEntailedFacts {P B Ψ R Γ Φ cap added}
 theorem CaptureOk.close_entails {P B Ψ R Γ Φ cap p}
     (hc : CaptureOk P B Ψ R Γ Φ cap)
     (hp : Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] .empty [] [] (predBind (valEnv cap.env).values p) := by
-  apply (hp.bindS (valEnv cap.env).values hc.transport.values.sortPreserving).cut
+    Ctx.Derives P B Ψ Qempty [] [] [] (predBind (valEnv cap.env).values p) := by
+  obtain ⟨vs, hvs, hf⟩ := hc.facts_scoped
+  refine ⟨vs, hvs, ?_⟩
+  apply (Entails.ofEmpty (hp.bindS (valEnv cap.env).values hc.core.values.sortPreserving)).cut
   intro q hq
   obtain ⟨r,hr,rfl⟩ := List.mem_map.mp hq
-  exact (hc.conditions r hr).toEntails
+  exact hf r hr
+
+/-- 空の範囲の部分型を、捕捉した値で閉じる。事実の像は、捕捉が正当化した主張の列の範囲で受ける。 -/
+theorem CaptureOk.closeLe₀ {P B Ψ R Γ Φ cap a b} (hc : CaptureOk P B Ψ R Γ Φ cap)
+    (h : Ty.LeQ P [] .empty Γ Φ a b) :
+    Ty.ScopedLe P B [] [] [] (cap.closeTy a) (cap.closeTy b) := by
+  obtain ⟨vs, hvs, hf⟩ := hc.facts_scoped
+  exact ⟨vs, hvs, (h.rawBindWith (valEnv cap.env) hc.core hf (ScopeLe.empty _)).norm⟩
 
 /-- 一引数の逐次具体化を、捕捉環境の実際の延長と一致させる。 -/
 theorem HasTypeTelArgsQ.captured_one {P B Ψ Γ Φ cap n x a e v}

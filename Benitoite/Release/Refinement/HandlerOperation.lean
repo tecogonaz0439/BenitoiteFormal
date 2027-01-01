@@ -151,7 +151,7 @@ private theorem handle_no_fail {P B σ Ψ R e frames a b Eb Re cap cs k1 k2 o}
     handles cs .fail = false := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ _ ih => exact ih he
+  | K_Sub _ _ _ _ ih => exact ih he
   | K_Handle ht hc hb hcap hcs hR hty hec heb ha has hr had ih =>
     cases k1 with
     | nil => cases he; exact clauses_no_fail hcs
@@ -206,7 +206,7 @@ theorem ContTy.guard_effect {P B σ Ψ R e frames a b Eb Re v cap arms next body
     (he : frames = .guardF v cap arms next body :: k) : R = none ∧ e = Eff.empty := by
   induction h with
   | K_Guard => cases he; exact ⟨rfl,rfl⟩
-  | K_Sub _ _ ih => exact ih he
+  | K_Sub _ _ _ _ ih => exact ih he
   | _ => cases he
 
 theorem StateTyE.operation_under_guard_false
@@ -328,7 +328,7 @@ theorem StateTyE.operation_one {P B σ Eb o name x y eff v cap cs k1 k2 k μ bod
     have hdecl : LocTy.Declared P (.cont result t ec Rh) :=
       ⟨hra.declared,han.declared.1,han.declared.2,fun r hr' => (hr r hr').declared⟩
     have hend : EndsWithHandle (k1 ++ [.handleF cap cs]) := ⟨k1,cap,cs,rfl⟩
-    have hs' := hs.allocate_continuation hA.values hf hw hra.sorted han.sorted.1 han.sorted.2 hdecl hend ⟨R,e,.K_Sub₀ hks hle⟩
+    have hs' := hs.allocate_continuation hA.values hf hw hra.sorted han.sorted.1 han.sorted.2 hdecl hend ⟨R,e,.K_SubS hks hle⟩
     have hnone : Ψ l = none := by
       cases hp : Ψ l with
       | none => rfl

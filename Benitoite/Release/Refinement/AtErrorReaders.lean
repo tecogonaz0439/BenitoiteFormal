@@ -58,7 +58,7 @@ theorem check_reader {P B Ψ Q C Γ Φ shape} (declared : ResultShape.Declared P
 
 /-- 準備失敗の実行の葉が保持する同じ診断も、全有効環境で適格である。 -/
 example {P B σ Eb q k μ kind name shape bases pattern input index d}
-    (state : StateTyE P B σ Eb (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (state : StateTyE P B σ Eb (.run q k μ))
     (code : q.code = .checkAt kind name shape bases pattern input index)
     (declared : ResultShape.Declared P shape)
     (failure : AtPrepare B q.capture kind name bases pattern input index = .error d) :
@@ -73,7 +73,7 @@ example {P B σ Eb q k μ kind name shape bases pattern input index d}
         [.scoped name kind index,q.capture.closeTy shape.errorType] [.atError d]))) k μ) := by
   obtain ⟨rawPattern,rawTarget,_,_,_,_,_,adequate⟩ :=
     prepare_reader (Ψ := StoreTy.empty) (Q := Qempty) (C := []) (Γ := []) (Φ := []) declared failure
-  obtain ⟨notStatic,step,preserved⟩ := state.at_prepare_failure code failure
+  obtain ⟨notStatic,step,preserved⟩ := state.at_prepare_failure hA code failure
   exact ⟨rawPattern,rawTarget,notStatic,adequate,step,preserved⟩
 
 /-- 全失敗種別・全起点で、公開形が同じ元入力への置換は照合の束縛列の項観測を変えない。 -/

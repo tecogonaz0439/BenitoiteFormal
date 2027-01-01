@@ -47,7 +47,7 @@ theorem StateTyR.path_bases_apply_all {P B σ Eb A q b s k μ}
   have hcapEq : q.capture = cap := by rw [hqeq]; rfl
   rw [←hcapEq] at hq'
   obtain ⟨hq'',hsub⟩ := hq'.widen_atoms (he.covers.trans hcov)
-  refine ⟨Ψ,R,.pathBases,c,e,_,hs,hq'',hsub,.K_Sub₀ hk hle,?_,?_,hkc,hμ,
+  refine ⟨Ψ,R,.pathBases,c,e,_,hs,hq'',hsub,.K_SubS hk hle,?_,?_,hkc,hμ,
     ⟨⟨hranges.1.capture,trivial⟩,hranges.2⟩⟩
   · have hc : q.capture.Adequate σ := by cases q; exact had.1
     exact ⟨hc,trivial⟩
@@ -66,17 +66,17 @@ theorem StateTyE.path_bases_apply_all {P B σ Eb q b s k μ}
 
 private theorem issue_source {P B Ψ Q C Γ Φ Rs m a e L cap R b}
     (h : HasTypeCQ P B Ψ Q C Γ Φ Rs m a e L) (hc : CaptureOk P B Ψ R Γ Φ cap)
-    (hQ : Q = Qempty) (hC : C = []) (hm : m = .issuePathBases b) :
-    Ty.LeQ P [] .empty [] [] .pathBases (cap.closeTy a) := by
+    (hA : Builtins.ValueAssumptions P B) (hQ : Q = Qempty) (hC : C = []) (hm : m = .issuePathBases b) :
+    Ty.ScopedLe P B [] [] [] .pathBases (cap.closeTy a) := by
   match h with
   | .C_IssuePathBases _ _ _ _ _ _ _ _ => subst Q C; cases hm; exact .refl
-  | .C_Sub hb hl _ _ _ _ _ _ =>
-    have hh := issue_source hb hc hQ hC hm
+  | .C_Sub hb hl _ _ _ _ hvs hsub =>
+    have hh := issue_source hb hc hA hQ hC hm
     subst Q C
-    exact .trans hh (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))
+    exact hh.trans (hc.closeLe hA (.intro hl hvs hsub))
   | .C_Normal hb =>
-    simpa only [Capture.closeTy,substTyValues_norm_source] using issue_source hb hc hQ hC hm
-  | .C_Eff hb _ => exact issue_source hb hc hQ hC hm
+    simpa only [Capture.closeTy,substTyValues_norm_source] using issue_source hb hc hA hQ hC hm
+  | .C_Eff hb _ => exact issue_source hb hc hA hQ hC hm
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
     .C_Match .. | .C_Lazy .. | .C_Escape .. | .C_Use .. | .C_Handle .. | .C_Handle_Fail .. |
     .C_Resume .. | .C_ResumeL .. | .C_ResumeNorm .. | .C_ResumeLNorm .. | .C_Meth .. | .C_MethR .. |
@@ -84,17 +84,17 @@ private theorem issue_source {P B Ψ Q C Γ Φ Rs m a e L cap R b}
 termination_by structural h
 
 theorem ClosureTy.issue_path_bases_input {P B Ψ R q a e b}
-    (hq : ClosureTy P B Ψ [] R q a e) (hv : q.view = .issuePathBases b) :
-    Ty.LeQ P [] .empty [] [] .pathBases a := by
+    (hq : ClosureTy P B Ψ [] R q a e) (hA : Builtins.ValueAssumptions P B) (hv : q.view = .issuePathBases b) :
+    Ty.ScopedLe P B [] [] [] .pathBases a := by
   obtain ⟨cap,Γ,Φ,Rs,m,as,es,L,ρ,rfl,hc,hb,hl,hr,rfl,rfl,hrs⟩ := hq.open_zero
   cases m
-  case issuePathBases b0 => cases hv; exact issue_source hb hc rfl rfl rfl
+  case issuePathBases b0 => cases hv; exact issue_source hb hc hA rfl rfl rfl
   case checkAt k o sh bs p v ix =>
     cases bs <;> (simp only [Comp.resolveLocals,Closure.view] at hv; injection hv)
   all_goals (simp only [Comp.resolveLocals,Closure.view] at hv; injection hv)
 
 theorem StateTyR.issue_path_bases_all {P B σ Eb A q b s k μ}
-    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .issuePathBases b)
+    (hB : B.CoreAssumptions P) (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .issuePathBases b)
     (hsig : B.sig b = some s) (hkind : s.kind = .pathBases)
     (hop : s.opEff = some processEnvironmentEff) (hσ : σ.Valid) :
     Step P B σ (.run q k μ) (some (.pathBases b σ)) (.run (Closure.pure (.ret (.pathBases σ))) k μ) ∧
@@ -102,18 +102,18 @@ theorem StateTyR.issue_path_bases_all {P B σ Eb A q b s k μ}
   refine ⟨.E_IssuePathBases hv hsig hkind hop hσ,?_⟩
   obtain ⟨Ψ,R,a,c,e,e1,hs,hq,_,hk,_,_,hkc,hμ,hranges⟩ := h
   have ha : Ty.Annotation P [] [] .pathBases := ⟨trivial,trivial,trivial⟩
-  exact reply_value_state_result hs hk ha rfl (hq.issue_path_bases_input hv) (.V_PathBases hσ) trivial rfl hkc hμ
+  exact reply_value_state_result hs hk ha rfl (hq.issue_path_bases_input hB.values hv) (.V_PathBases hσ) trivial rfl hkc hμ
     trivial hranges.2.1 hranges.2.2
 
 /-- 結果型を固定した `StateTyR.issue_path_bases_all` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.issue_path_bases_all {P B σ Eb q b s k μ}
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .issuePathBases b)
+    (hB : B.CoreAssumptions P) (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .issuePathBases b)
     (hsig : B.sig b = some s) (hkind : s.kind = .pathBases)
     (hop : s.opEff = some processEnvironmentEff) (hσ : σ.Valid) :
     Step P B σ (.run q k μ) (some (.pathBases b σ)) (.run (Closure.pure (.ret (.pathBases σ))) k μ) ∧
     StateTyE P B σ Eb (.run (Closure.pure (.ret (.pathBases σ))) k μ) := by
   obtain ⟨A, h⟩ := h.exists_result
-  exact And.imp (fun x => x) StateTyR.toE (StateTyR.issue_path_bases_all h hv hsig hkind hop hσ)
+  exact And.imp (fun x => x) StateTyR.toE (StateTyR.issue_path_bases_all hB h hv hsig hkind hop hσ)
 
 end
 end Benitoite.Release.Refinement

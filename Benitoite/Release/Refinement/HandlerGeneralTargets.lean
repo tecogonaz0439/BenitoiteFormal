@@ -55,7 +55,7 @@ theorem StateTyR.operation_failure {P B σ Eb A q T E0 v k μ k1 E body k2 l hca
     ⟨(hcall.raise_annotation_kind rfl).1.declared.2.1.norm,han.declared.1,savedAnn.declared.2,
       fun r hr' => (hr r hr').declared⟩
   have hs' := hs.allocate_continuation hB.values hf hlocWF (Ty.sorted_norm (hcall.raise_annotation_kind rfl).1.sorted.2.1)
-    han.sorted.1 hlocS hlocD ⟨k1,hcap,[.fail E body],rfl⟩ ⟨R,e,.K_Sub₀ hks hle⟩
+    han.sorted.1 hlocS hlocD ⟨k1,hcap,[.fail E body],rfl⟩ ⟨R,e,.K_SubS hks hle⟩
   have hnone : Ψ l = none := by
     cases hh : Ψ l with
     | none => rfl

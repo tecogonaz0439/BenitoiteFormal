@@ -48,11 +48,11 @@ theorem ValueMeaning.selfModel_wellSorted {P η a v} {Γ : Ctx} (h : ValueMeanin
 
 /-- refine の帰納段。carrier の移送は基底の帰納仮定から受ける。 -/
 theorem valueMeaning_refine {P : Program} {Γ : Ctx} {Φ : List Pred}
-    {a b : Ty} {p q : Pred} {η : ObservationEnvModel} {v : Val}
+    {a b : Ty} {p q : Pred} {η : ObservationEnvModel} {v : Val} {A : ResultScope}
     (source : ValueMeaning P η (.refined a p) v) (base : ValueMeaning P η b v)
     (facts : ∀ r ∈ Γ.facts ++ Φ, r.interpret SymbolModel.empty η = true)
     (sorted : η.WellSorted SymbolModel.empty Γ.sortTable)
-    (entails : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q) :
+    (entails : Entails [] A (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q) :
     ValueMeaning P η (.refined b q) v := by
   obtain ⟨ha,hp⟩ := ValueMeaning.refined_iff.mp source
   have hq := entails.sound_sorted (selfModel η v) (ha.selfModel_wellSorted sorted) (by

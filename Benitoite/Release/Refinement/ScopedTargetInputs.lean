@@ -25,7 +25,7 @@ theorem response_inputs {P B σ Eb q k μ b ts es rs ws}
     ∃ Ψ R a e sg r ef,
       StoreOk P B σ Ψ μ ∧ ClosureTy P B Ψ [] R q a e ∧ B.sig b = some sg ∧
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws r ef ∧
-      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef ∧
+      Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e ef ∧
       ∀ w ∈ ws, w.Adequate σ := by
   obtain ⟨Ψ,R,a,e,sg,r,ef,store,typed,hs,ranges,ad,signature,args,le,cov⟩ :=
     state.primitive_contract_inputs hP hPB hB view
@@ -144,7 +144,7 @@ private theorem at_declared {P B σ Eb q k μ kind name shape bases pattern inpu
 
 /-- 準備の全失敗から、同じ生入力を保存した Error と既存保存葉へ進む。 -/
 theorem at_prepare {P B σ Eb q k μ kind name shape bases pattern input index d}
-    (state : StateTyE P B σ Eb (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (state : StateTyE P B σ Eb (.run q k μ))
     (code : q.code = .checkAt kind name shape bases pattern input index)
     (failure : AtPrepare B q.capture kind name bases pattern input index = .error d) :
     d.originalPattern = closeVal q.capture pattern ∧ d.originalTarget = closeVal q.capture input ∧
@@ -156,11 +156,11 @@ theorem at_prepare {P B σ Eb q k μ kind name shape bases pattern input index d
         [.scoped name kind index,q.capture.closeTy shape.errorType] [.atError d]))) k μ) := by
   have reader := AtErrorReaders.prepare_reader (B := B) (Ψ := StoreTy.empty) (Q := Qempty)
     (C := []) (Γ := []) (Φ := []) (at_declared state code) failure
-  exact ⟨reader.1,reader.2.1,(state.at_prepare_failure code failure).2⟩
+  exact ⟨reader.1,reader.2.1,(state.at_prepare_failure hA code failure).2⟩
 
 /-- 検査失敗には同じ生入力を添え、同じ σ の snapshot と内部の七 String 観測を保つ。 -/
 theorem at_error {P B σ Eb q k μ kind name shape bases pattern input index snapshot pat target bound d}
-    (state : StateTyE P B σ Eb (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (state : StateTyE P B σ Eb (.run q k μ))
     (code : q.code = .checkAt kind name shape bases pattern input index)
     (prepared : AtPrepared B q.capture kind name bases pattern input index snapshot pat target bound)
     (failure : checkAt snapshot kind pat target bound = .error d) :
@@ -177,7 +177,7 @@ theorem at_error {P B σ Eb q k μ kind name shape bases pattern input index sna
     (C := []) (Γ := []) (Φ := []) (at_declared state code)
     (closeVal q.capture pattern) (closeVal q.capture input) snapshot pat target d
   have obs := reader.2.2.2.2.2.2.2.2.2.2.2
-  exact ⟨obs.1,obs.2.2,state.at_error_all code prepared (state.at_current code prepared) failure⟩
+  exact ⟨obs.1,obs.2.2,state.at_error_all hA code prepared (state.at_current code prepared) failure⟩
 
 /-- 成功値の保持対象と要求には、元状態から同じ snapshot の証拠を供給する。 -/
 theorem at_ok {P B σ Eb q k μ kind name shape bases pattern input index snapshot pat target bound t}
@@ -226,7 +226,7 @@ theorem issue {P B σ Eb q b sg k μ}
       (.run (Closure.pure (.ret (.pathBases σ))) k μ) ∧
     StateTyE P B σ Eb (.run (Closure.pure (.ret (.pathBases σ))) k μ) := by
   have shape := hB.pathBases_shape b sg hs kind
-  exact ⟨state.inputs,shape.membership,state.issue_path_bases_all view hs kind shape.operation valid⟩
+  exact ⟨state.inputs,shape.membership,state.issue_path_bases_all hB view hs kind shape.operation valid⟩
 
 /-- ModelTargets の全純粋行を、実際の δ と同じ保存状態へ接続する。 -/
 example {P σ Eb q k μ b ts es rs ws sg}

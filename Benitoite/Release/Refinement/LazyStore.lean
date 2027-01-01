@@ -74,16 +74,16 @@ theorem StoreOk.allocate_lazy {P B σ Ψ μ l a q}
 
 theorem ContTy.update_inv {P B σ Ψ R ε k a b Eb Re l}
     (h : ContTy P B σ Ψ R ε (.update l :: k) a b Eb Re) :
-    R = none ∧ ∃ x R', Ψ l = some (.lazy x) ∧ Ty.LeQ P [] .empty [] [] a x ∧
+    R = none ∧ ∃ x R', Ψ l = some (.lazy x) ∧ Ty.ScopedLe P B [] [] [] a x ∧
       Ty.Annotation P [] [] x ∧ ContTy P B σ Ψ R' ε k x b Eb Re := by
   generalize heq : (.update l :: k) = frames at h
   induction h with
   | K_Update hl ha hk =>
     cases heq
-    exact ⟨rfl,_,_,hl,.refl,ha,hk⟩
-  | K_Sub _ hl ih =>
+    exact ⟨rfl,_,_,hl,.ofLe .refl,ha,hk⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨rfl,x,R',hx,hle,ha,hk⟩ := ih heq
-    exact ⟨rfl,x,R',hx,.trans hl hle,ha,hk⟩
+    exact ⟨rfl,x,R',hx,(Ty.ScopedLe.intro hl hvs hsub).trans hle,ha,hk⟩
   | _ => cases heq
 
 theorem lazy_no_sort (a : Ty) : (Ty.lazy a).sort? = none := rfl

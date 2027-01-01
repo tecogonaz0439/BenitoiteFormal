@@ -1,10 +1,12 @@
 import Benitoite.Release.Refinement.InversionCore
 import Benitoite.Release.Refinement.Typing
+import Benitoite.Release.Refinement.ScopedLeCore
 
 /-!
 # 型付き値からの構文情報の取り出し
 
-V_Sub の鎖では要素の LeQ と TelClosure P を合成する。
+V_Sub の鎖では要素の部分型と依存列の関係を、部分型の規則の主張の列を範囲に持つ形（`Ty.ScopedLe`・
+`TelClosure.Scoped`）で合成する。
 受信前の carrier ではなく、元の型の値の導出を入力にする。
 -/
 namespace Benitoite.Release.Refinement
@@ -14,18 +16,18 @@ variable {P : Program}
 theorem HasTypeVQ.inv_list {P B Ψ Q C Γ Φ v T vs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .list vs) :
     ∃ a, HasTypeEachQ P B Ψ Q C Γ Φ vs a ∧
-      ∃ b, T.listCore = some b ∧ Ty.LeQ P [] .empty Γ Φ a b := by
+      ∃ b, T.listCore = some b ∧ Ty.ScopedLe P B C Γ Φ a b := by
   match h with
   | .V_List hs _ _ _ => cases hv; exact ⟨_, hs, _, rfl, .refl⟩
   | .V_Normal (a := T0) h =>
     obtain ⟨a, hs, b, hb, hab⟩ := h.inv_list hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨c, hc, hbc⟩ := hl.listCore hb
-    exact ⟨a, hs, c, hc, .trans hab hbc⟩
-  | .V_Sub h hl _ _ _ _ _ =>
+    exact ⟨a, hs, c, hc, hab.trans_le hbc⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨a, hs, b, hb, hab⟩ := h.inv_list hv
     obtain ⟨c, hc, hbc⟩ := hl.listCore hb
-    exact ⟨a, hs, c, hc, .trans hab hbc.stripScope_nil⟩
+    exact ⟨a, hs, c, hc, hab.trans ⟨_, ⟨hvs, hsub⟩, hbc⟩⟩
   | .V_Refine h .. =>
     obtain ⟨a, hs, b, hb, hab⟩ := h.inv_list hv
     exact ⟨a, hs, b, hb, hab⟩
@@ -41,18 +43,18 @@ theorem HasTypeVQ.inv_closure {P B Ψ Q C Γ Φ v T runtime body}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .closure runtime body) :
     ∃ t u, Ty.Annotation P C Γ (.dependentFn t) ∧
       Tel.RuntimeShape runtime t ∧ DependentClosureTy P B Ψ body t ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ t u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ t u := by
   match h with
   | .V_Closure ha hr hb => cases hv; exact ⟨_, _, ha, hr, hb, rfl, .refl⟩
   | .V_Normal (a := T0) h =>
     obtain ⟨t, u, ha, hr, hb, hu, htu⟩ := h.inv_closure hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, huw⟩ := hl.fnCore hu
-    exact ⟨t, w, ha, hr, hb, hw, htu.trans huw⟩
-  | .V_Sub h hl _ _ _ _ _ =>
+    exact ⟨t, w, ha, hr, hb, hw, htu.trans_closure huw⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨t, u, ha, hr, hb, hu, htu⟩ := h.inv_closure hv
     obtain ⟨w, hw, huw⟩ := hl.fnCore hu
-    exact ⟨t, w, ha, hr, hb, hw, htu.trans huw.stripScope_nil⟩
+    exact ⟨t, w, ha, hr, hb, hw, htu.trans ⟨_, ⟨hvs, hsub⟩, huw⟩⟩
   | .V_Refine h .. =>
     obtain ⟨t, u, ha, hr, hb, hu, htu⟩ := h.inv_closure hv
     exact ⟨t, u, ha, hr, hb, hu, htu⟩

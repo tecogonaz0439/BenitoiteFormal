@@ -47,7 +47,7 @@ example {P B σ Eb q b s k μ}
       (.run (Closure.pure (.ret (.pathBases σ))) k μ) ∧
     StateTyE P B σ Eb (.run (Closure.pure (.ret (.pathBases σ))) k μ) := by
   obtain ⟨hop,hmem⟩ := hB.pathBases_membership hs hk
-  exact ⟨hmem,h.issue_path_bases_all hv hs hk hop hσ⟩
+  exact ⟨hmem,h.issue_path_bases_all hB hv hs hk hop hσ⟩
 
 example {P B σ Eb q b s k μ}
     (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P)

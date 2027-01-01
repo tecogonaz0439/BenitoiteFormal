@@ -20,20 +20,20 @@ termination_by structural h
 
 /-- match の変換規則の連鎖を、全腕の期待型へ戻す。 -/
 theorem HasTypeCQ.match_arms {P B Ψ Q C Γ Φ R code b e L v arms}
-    (h : HasTypeCQ P B Ψ Q C Γ Φ R code b e L) (hm : code = .match v arms) :
+    (hA : Builtins.ValueAssumptions P B) (h : HasTypeCQ P B Ψ Q C Γ Φ R code b e L) (hm : code = .match v arms) :
     ∃ a obs, HasTypeVQ P B Ψ Q C Γ Φ v a ∧
       (∀ t, obs = some t → v.toTerm? = some t ∧ ∃ sort, t.HasSort Γ sort) ∧
       HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L ∧ Exhaustive P a (unguardedPats arms) := by
   match h with
   | .C_Match hv ho ha hdecl hx => cases hm; exact ⟨_,_,hv,ho,ha,hx⟩
-  | .C_Sub h hl he hw hs hd _ _ =>
-    obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hm
-    exact ⟨a,obs,hv,ho,ha.sub_result hl.stripScope_nil he ⟨hw,hs,hd⟩,hx⟩
+  | .C_Sub h hl he hw hs hd hvs hdc =>
+    obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hA hm
+    exact ⟨a,obs,hv,ho,ha.sub_result hA ⟨_, ⟨hvs, hdc⟩, hl⟩ he ⟨hw,hs,hd⟩,hx⟩
   | .C_Eff h he =>
-    obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hm
+    obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hA hm
     exact ⟨a,obs,hv,ho,ha.eff_result he,hx⟩
   | .C_Normal h =>
-    obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hm
+    obtain ⟨a,obs,hv,ho,ha,hx⟩ := h.match_arms hA hm
     exact ⟨a,obs,hv,ho,ha.normal_result,hx⟩
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_App .. |
     .C_DependentApp .. | .C_If .. | .C_Lazy .. | .C_Escape .. | .C_Use .. |
@@ -73,7 +73,7 @@ private theorem Comp.isMatch_resolve (m : Comp) (ρ : Nat → LocalRef) :
   cases m <;> rfl
 
 theorem ClosureTy.match_input_ground {P B Ψ R q a e v arms}
-    (hq : ClosureTy P B Ψ [] R q a e) (hc : q.ClosedAt 0)
+    (hA : Builtins.ValueAssumptions P B) (hq : ClosureTy P B Ψ [] R q a e) (hc : q.ClosedAt 0)
     (hv : q.view = .match v arms) : v.Ground := by
   obtain ⟨cap,Γ,Φ,Rs,code0,as,es,L,ρ,hqeq,hcap,hbody,hL,hR,ha,he,hr⟩ := hq.open_zero
   rw [hqeq] at hv hc
@@ -83,17 +83,17 @@ theorem ClosureTy.match_input_ground {P B Ψ R q a e v arms}
     exact hh
   cases code0 <;> try cases htag
   rename_i vs as'
-  obtain ⟨a0,obs,ht,ho,hars,hx⟩ := hbody.match_arms rfl
+  obtain ⟨a0,obs,ht,ho,hars,hx⟩ := hbody.match_arms hA rfl
   simp only [Comp.resolveLocals,Closure.view,Closure.code,Closure.capture,HasTypeVQ.resolve_id ht] at hv hc
   have hv' := (Comp.match.inj hv).1
   rw [←hv']
   exact ht.close_ground hcap rfl hc.1 hc.2.1
 
 theorem StateTyR.match_start {P B σ Eb A q k μ v arms}
-    (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .match v arms) :
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyR P B σ Eb A (.run q k μ)) (hv : q.view = .match v arms) :
     StateTyR P B σ Eb A (.matchRun v q.capture arms 0 k μ) := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,hq,he,hk,had,hcl,hkc,hμc,hranges⟩ := h
-  have hg := hq.match_input_ground hcl hv
+  have hg := hq.match_input_ground hA hcl hv
   have hrcap := hranges.1.capture
   have hrview := hranges.1.view
   rw [hv] at hrview
@@ -114,10 +114,10 @@ theorem StateTyR.match_start {P B σ Eb A q k μ v arms}
 
 /-- 結果型を固定した `StateTyR.match_start` から、結果型を存在量化した形を得る。 -/
 theorem StateTyE.match_start {P B σ Eb q k μ v arms}
-    (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .match v arms) :
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyE P B σ Eb (.run q k μ)) (hv : q.view = .match v arms) :
     StateTyE P B σ Eb (.matchRun v q.capture arms 0 k μ) := by
   obtain ⟨A, h⟩ := h.exists_result
-  exact StateTyR.toE (StateTyR.match_start h hv)
+  exact StateTyR.toE (StateTyR.match_start hA h hv)
 
 theorem MatchPrefix.advance {v arms n alts guard body}
     (hp : MatchPrefix v arms n) (hi : arms[n]? = some (.mk alts guard body))
@@ -276,7 +276,7 @@ theorem MatchPathsEvaluated.unresolve {v arms n ρ}
 
 /-- 閉包を逆転して得る照合のソース。外側の変換は既に腕へ反映する。 -/
 theorem ClosureTy.match_source {P B Ψ R cap vs arms a e}
-    (hq : ClosureTy P B Ψ [] R (.mk cap (.match vs arms)) a e) :
+    (hA : Builtins.ValueAssumptions P B) (hq : ClosureTy P B Ψ [] R (.mk cap (.match vs arms)) a e) :
     ∃ Γ Φ Rs root obs arms0 input as es L ρ,
       CaptureOk P B Ψ R Γ Φ cap ∧ HasTypeV P B Ψ [] Γ Φ root input ∧
       (∀ t, obs = some t → root.toTerm? = some t ∧ ∃ sort, t.HasSort Γ sort) ∧
@@ -293,7 +293,7 @@ theorem ClosureTy.match_source {P B Ψ R cap vs arms a e}
     exact hh.symm
   cases code0 <;> try cases htag
   rename_i root arms0
-  obtain ⟨input,obs,ht,ho,hars,hx⟩ := hbody.match_arms rfl
+  obtain ⟨input,obs,ht,ho,hars,hx⟩ := hbody.match_arms hA rfl
   simp only [Comp.resolveLocals,HasTypeVQ.resolve_id ht] at hpair
   have hcomp := Comp.match.inj hpair.2
   exact ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,
@@ -323,12 +323,12 @@ theorem Arm.ClosedList_body {nt nv : Nat} {arms : List Arm} {n : Nat} {alts : Li
 
 /-- 束縛数0の腕への E_MatchBody。評価の成功を境界入力とし、到達を逆転から導く。 -/
 theorem StateTyE.match_body_zero {P B σ Eb v cap arms n alts body k μ}
-    (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyE P B σ Eb (.matchRun v cap arms n k μ))
     (hi : arms[n]? = some (.mk alts none body)) (hz : Arm.bindersOf alts = 0)
     (_hmatch : firstAlt v alts = some []) (heval : MatchPathsEvaluated v arms n) :
     StateTyE P B σ Eb (.run (.mk cap body) k μ) := by
   obtain ⟨Ψ,R,a,b,e,e1,hs,⟨vs,hv,hq⟩,he,hk,hva,hca,hprefix,hvg,har,hcl,hkc,hμc,hranges⟩ := h
-  obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source
+  obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source hA
   rw [hroot] at hv
   have hi' := hi
   rw [hea] at hi'
@@ -372,11 +372,11 @@ theorem StateTy.guard_false {P B σ q v cap arms next body k μ}
   obtain ⟨hσ,Eb,hEb,hs⟩ := h
   exact ⟨hσ,Eb,hEb,hs.guard_false hv⟩
 
-theorem StateTy.match_start {P B σ q v arms k μ}
+theorem StateTy.match_start {P B σ q v arms k μ} (hA : Builtins.ValueAssumptions P B)
     (h : StateTy P B σ (.run q k μ)) (hv : q.view = .match v arms) :
     StateTy P B σ (.matchRun v q.capture arms 0 k μ) := by
   obtain ⟨hσ,Eb,hEb,hs⟩ := h
-  exact ⟨hσ,Eb,hEb,hs.match_start hv⟩
+  exact ⟨hσ,Eb,hEb,hs.match_start hA hv⟩
 
 theorem StateTy.match_skip {P B σ v cap arms n alts guard body k μ}
     (h : StateTy P B σ (.matchRun v cap arms n k μ))
@@ -386,12 +386,12 @@ theorem StateTy.match_skip {P B σ v cap arms n alts guard body k μ}
   exact ⟨hσ,Eb,hEb,hs.match_skip hi hf⟩
 
 theorem StateTy.match_body_zero {P B σ v cap arms n alts body k μ}
-    (h : StateTy P B σ (.matchRun v cap arms n k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTy P B σ (.matchRun v cap arms n k μ))
     (hi : arms[n]? = some (.mk alts none body)) (hz : Arm.bindersOf alts = 0)
     (hm : firstAlt v alts = some []) (he : MatchPathsEvaluated v arms n) :
     StateTy P B σ (.run (.mk cap body) k μ) := by
   obtain ⟨hσ,Eb,hEb,hs⟩ := h
-  exact ⟨hσ,Eb,hEb,hs.match_body_zero hi hz hm he⟩
+  exact ⟨hσ,Eb,hEb,hs.match_body_zero hA hi hz hm he⟩
 
 end
 end Benitoite.Release.Refinement

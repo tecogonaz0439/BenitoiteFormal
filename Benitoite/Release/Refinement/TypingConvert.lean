@@ -113,9 +113,9 @@ theorem HasTypeVQ.fun_empty {P B Ψ Q C Γ Φ f d ts es}
 
 /-! ## 構成子の別名
 
-`V_Sub`・`V_Refine`・`C_Sub`・`CaptureOk.mk` の別名と、条件を移す補題の前提 `Ctx.Derives`。今の別名は構成子
-そのもので、`Ctx.Derives` は空の表と空の範囲の導出そのものである。暗黙の引数は構成子の定義（`TypingJudgments.lean`）の
-順に写す（`@` つきの適用も構成子と同じ形で書ける）。 -/
+`V_Sub`・`V_Refine`・`C_Sub`・`CaptureOk.mk` の空の主張の列の版と、条件を移す補題の前提 `Ctx.Derives`。別名は
+構成子に空の列 `vs := []` を渡す。`Ctx.Derives` は、正当化した主張の列を足した範囲での導出があることである。暗黙の
+引数は構成子の定義（`TypingJudgments.lean`）の順に写す。 -/
 
 theorem HasTypeVQ.V_Sub₀ {P B Ψ Q C Γ Φ v a b}
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) (hle : Ty.LeQ P [] .empty Γ Φ a b)
@@ -162,11 +162,5 @@ def Ctx.Derives (P : Program) (B : Builtins) (store : StoreTy) (Q : NoFailCtx) (
 theorem Ctx.Derives.of_entails {P B store Q C Δ Ξ p}
     (h : Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) : Ctx.Derives P B store Q C Δ Ξ p :=
   ⟨[], ⟨nofun, .nil⟩, Entails.ofEmpty h⟩
-
-/-- 表が空なら、範囲を外して空の範囲の導出に戻す（一時の橋）。 -/
-theorem Ctx.Derives.toEntails {P B store Q C Δ Ξ p} (h : Ctx.Derives P B store Q C Δ Ξ p) :
-    Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p := by
-  obtain ⟨_, _, he⟩ := h
-  exact he.stripScope_nil
 
 end Benitoite.Release.Refinement

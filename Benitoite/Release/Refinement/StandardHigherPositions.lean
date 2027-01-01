@@ -22,7 +22,8 @@ def F (a b : Ty) (e : Eff := Eff.empty) : Ty := .fn ["value"] [a] b e
 private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []) :
  ¬ Ty.LeQ P [] A Γ [] I R := by
  intro h
- have he := h.assume_nil (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
+ obtain ⟨_, _, has⟩ := h.assume
+ have he := has (.eq (.var 0) (.integer 7)) (by simp [R,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
  -- 位置 0 に 8 を置き、文脈の位置には sort の既定の観測を置く（文脈の表に合う環境）。
  let η : ObservationEnvModel := fun
    | 0 => some (.integer 8)
@@ -50,7 +51,7 @@ private theorem var_core {P B Ψ source target}
  obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var rfl
  have eq : a = source := Option.some.inj (Option.some.inj hi).symm
  subst a
- simpa only [ht] using le
+ simpa only [ht] using le.elim fun _ h => h.2.stripScope_nil
 
 private theorem callback_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
  HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (F R U) := by
@@ -391,7 +392,7 @@ private theorem dep_args (P : Program) (B : Builtins) (Ψ : StoreTy) :
 theorem dep_apply (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ∃ r e, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v2,v5] (depTel false) r e ∧
    Ty.LeQ P [] .empty [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e :=
- (dep_relation P).apply (by intro i a h; cases h) (dep_annotation P false) (dep_args P B Ψ)
+ by obtain ⟨r,e,h1,⟨_,_,le⟩,h2⟩ := TelClosure.apply (by intro i a h; cases h) (dep_annotation P false) (.ofClosure (dep_relation P)) (dep_args P B Ψ); exact ⟨r,e,h1,le.stripScope_nil,h2⟩
 
 theorem swapped_fail_rejected : ¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25) := by
  intro h
@@ -405,7 +406,7 @@ theorem swapped_result_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
  have he := h.facts (t := .integer 25) rfl
    (.eq (.var 0) (.add (.scale 10 (.integer 5)) (.integer 2))) (by
     simp [r52,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
- have bad := he.sound_nil (ι := SymbolModel.empty) (fun _ => none) (by simp [Ctx.facts])
+ have bad := he.elim fun _ h => h.2.sound_nil (ι := SymbolModel.empty) (fun _ => none) (by simp [Ctx.facts])
  have no : (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret SymbolModel.empty (fun _ => none) = false := by decide
  change (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret SymbolModel.empty (fun _ => none) = true at bad
  rw [no] at bad; cases bad

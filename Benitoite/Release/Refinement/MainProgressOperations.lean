@@ -254,7 +254,7 @@ theorem ContTy.fail_end {P B σ Ψ R ε k a b Eb Re t}
   | K_Empty he _ => exact ⟨t,he.2 t hf⟩
   | K_Let _ _ _ _ _ ih | K_Mark _ _ ih | K_Update _ _ _ ih | K_Release _ _ _ _ _ ih | K_Drop _ _ _ ih =>
     exact ih hf (fun cap cs hm => hn cap cs (List.mem_cons_of_mem _ hm))
-  | K_Sub _ _ ih => exact ih hf hn
+  | K_Sub _ _ _ _ ih => exact ih hf hn
   | K_Handle _ hc hb _ _ _ _ _ _ _ _ _ _ ih =>
     rcases (Eff.memFail_union_iff _ _ _).mp (hb.2 t hf) with hm | hm
     · exact ih (hc.2 t hm) (fun cap cs hm => hn cap cs (List.mem_cons_of_mem _ hm))
@@ -275,7 +275,7 @@ theorem ContTy.fail_clauses {P B σ Ψ R ε k a b Eb Re cap cs k1 k2}
     (hh : handles cs .fail = true) : ∃ E body, cs = [.fail E body] := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ _ ih => exact ih he
+  | K_Sub _ _ _ _ ih => exact ih he
   | K_Handle _ _ _ _ hcs _ _ _ _ _ _ _ _ ih =>
     cases k1 with
     | nil =>

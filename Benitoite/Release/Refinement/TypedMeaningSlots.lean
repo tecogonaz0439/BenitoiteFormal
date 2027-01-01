@@ -163,7 +163,7 @@ theorem self_slot_observed {P B Ψ Q C Φ v a} {r : FieldRef} {slots : List (Opt
   · rename_i c ts args
     obtain ⟨hcname, rfl⟩ := hvalue
     subst c
-    obtain ⟨got, hgot, srcLen, _, _, _, seen, hseen, hrel⟩ := hv.inv_con rfl
+    obtain ⟨got, hgot, srcLen, _, _, _, seen, hseen, _, _, hrel⟩ := hv.inv_con rfl
     have hsame := Option.some.inj (hgot.symm.trans hc)
     subst got
     have hseen' := Ty.data.inj (hseen.symm.trans hcore) |>.2

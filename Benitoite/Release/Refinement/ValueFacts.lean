@@ -1,11 +1,11 @@
 import Benitoite.Release.Refinement.Canonical
-import Benitoite.Release.Refinement.TypedFacts
+import Benitoite.Release.Refinement.TypedFactsDerives
 import Benitoite.Release.Refinement.TypeFormation
 
 /-!
 # 値の観測と、要素・構成子の欄の事実
 
-部分型の推移と篩の正規化は既存の assume の導出を使う。
+値の型の事実は、正当化した主張の列を足した範囲で導く（`Ctx.Derives`。`HasTypeVQ.assume`）。
 欄の型は、値に保持された構成子とその型引数で具体化する。
 -/
 namespace Benitoite.Release.Refinement
@@ -14,25 +14,15 @@ variable {P : Program}
 
 theorem HasTypeVQ.facts {P B Ψ Q C Γ Φ v a t}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (ht : v.toTerm? = some t) :
-    ∀ p ∈ a.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ a.assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open t) := by
   simpa only [ht, Option.getD_some] using h.assume
 
 theorem HasTypeVQ.subtype_facts {P B Ψ Q C Γ Φ v a b t}
-    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hl : Ty.LeQ P [] .empty Γ Φ a b)
+    (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hl : Ty.ScopedLe P B C Γ Φ a b)
     (ht : v.toTerm? = some t) :
-    ∀ p ∈ b.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
-  intro p hp
-  apply ((hl.assume_nil p hp).bindS (fun i => match i with
-    | 0 => some t | j+1 => some (.var j))
-    (h.openSorted (fun t' ht' => by rw [ht] at ht'; cases ht'; rfl) (fun _ => rfl))).cut
-  intro q hq
-  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq
-  rcases List.mem_append.mp hr with hr | hr
-  · exact h.facts ht r hr
-  · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-    change Entails [] .empty _ _ (s.lift.open t)
-    rw [Pred.open_lift]
-    exact .hyp hs
+    ∀ p ∈ b.assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open t) := by
+  obtain ⟨_, ⟨hvs, hsub⟩, hl⟩ := hl
+  simpa only [ht, Option.getD_some] using h.sub_derives hl hvs hsub h.assume
 
 theorem Ty.LeQ.constCore {Γ Φ a b} {c : Const} (h : Ty.LeQ P L A Γ Φ a b)
     (ha : a.norm.core = c.type.norm.core) : b.norm.core = c.type.norm.core := by
@@ -75,7 +65,7 @@ theorem HasTypeVQ.inv_const {P B Ψ Q C Γ Φ v T c}
 theorem HasTypeVQ.integer_facts {P B Ψ Q C Γ Φ T n}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.const (.integer n)) T) :
     ConstOK B (.integer n) ∧ T.norm.core = .base .integer ∧
-    ∀ p ∈ T.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open (.integer n.toInt)) :=
+    ∀ p ∈ T.assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open (.integer n.toInt)) :=
   ⟨(h.inv_const rfl).1, (h.inv_const rfl).2, h.facts rfl⟩
 
 theorem HasTypeEachQ.member {P B Ψ Q C Γ Φ vs a v}
@@ -101,8 +91,8 @@ theorem HasTypeVsQ.get {P B Ψ Q C Γ Φ vs as} {i : Nat} {a : Ty}
 theorem HasTypeVQ.list_facts {P B Ψ Q C Γ Φ v T vs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .list vs) :
     (∃ a b, HasTypeEachQ P B Ψ Q C Γ Φ vs a ∧
-      T.listCore = some b ∧ Ty.LeQ P [] .empty Γ Φ a b) ∧
-    ∀ p ∈ T.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open (.listValue (Val.toTermSlots vs))) := by
+      T.listCore = some b ∧ Ty.ScopedLe P B C Γ Φ a b) ∧
+    ∀ p ∈ T.assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open (.listValue (Val.toTermSlots vs))) := by
   obtain ⟨a, ha, b, hb, hl⟩ := h.inv_list hv
   refine ⟨⟨a,b,ha,hb,hl⟩, ?_⟩
   exact h.facts (by rw [hv]; rfl)
@@ -114,21 +104,21 @@ theorem HasTypeVQ.inv_con {P B Ψ Q C Γ Φ v T c ts vs}
       Ty.Annotation P C Γ (.data cd.data ts) ∧
       HasTypeVsQ P B Ψ Q C Γ Φ vs (cd.args.map (Ty.subst ts [])) ∧
       ∃ us, T.norm.core = .data cd.data us ∧
-        TypeArgsLe P [] .empty Γ Φ (P.varianceFor cd.data ts.length) (Ty.normTys ts) us := by
+        TypeArgsLe.Scoped P B C Γ Φ (P.varianceFor cd.data ts.length) (Ty.normTys ts) us := by
   match h with
   | .V_Con hc hn hk _ hs ha =>
     cases hv
-    exact ⟨_,hc,hn,hk,ha,hs,_,rfl,TypeArgsLe.refl _ _ (by simp)⟩
+    exact ⟨_,hc,hn,hk,ha,hs,_,rfl,.ofArgs (TypeArgsLe.refl _ _ (by simp))⟩
   | .V_Normal h =>
     obtain ⟨cd,hc,hn,hk,ha,hs,us,ht,hu⟩ := h.inv_con hv
     exact ⟨cd,hc,hn,hk,ha,hs,us,by simpa only [Ty.norm_idem] using ht,hu⟩
-  | .V_Sub h hl .. =>
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨cd,hc,hn,hk,ha,hs,us,ht,hu⟩ := h.inv_con hv
     obtain ⟨bs,hb,hr⟩ := hl.dataCore ht
     have hlen : us.length = ts.length := by
       simpa only [Program.varianceFor_length] using hu.length.2
     rw [hlen] at hr
-    exact ⟨cd,hc,hn,hk,ha,hs,bs,hb,hu.trans hr.stripScope_nil⟩
+    exact ⟨cd,hc,hn,hk,ha,hs,bs,hb,hu.trans ⟨_, ⟨hvs, hsub⟩, hr⟩⟩
   | .V_Refine h .. =>
     obtain ⟨cd,hc,hn,hk,ha,hs,us,ht,hu⟩ := h.inv_con hv
     exact ⟨cd,hc,hn,hk,ha,hs,us,by simpa only [Ty.refined_norm_core] using ht,hu⟩
@@ -151,7 +141,7 @@ theorem HasTypeVQ.field_facts {P B Ψ Q C Γ Φ T c ts vs cd} {i : Nat} {a : Ty}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.con c ts vs) T)
     (hc : P.cons c = some cd) (ha : cd.args[i]? = some a)
     (ht : (Val.toTermSlots vs)[i]? = some (some t)) :
-    ∀ p ∈ (a.subst ts []).assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ (a.subst ts []).assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open t) := by
   obtain ⟨v,hv,hvty⟩ := h.con_field hc ha
   have he : v.toTerm? = some t := by
     simpa only [Val.toTermSlots_eq_map, List.getElem?_map, hv, Option.map_some,
@@ -160,7 +150,7 @@ theorem HasTypeVQ.field_facts {P B Ψ Q C Γ Φ T c ts vs cd} {i : Nat} {a : Ty}
 
 theorem HasTypeVQ.list_element_facts {P B Ψ Q C Γ Φ T vs b v t}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.list vs) T) (hb : T.listCore = some b) (hv : v ∈ vs)
-    (ht : v.toTerm? = some t) : ∀ p ∈ b.assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
+    (ht : v.toTerm? = some t) : ∀ p ∈ b.assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open t) := by
   obtain ⟨⟨a,b',hs,hb',hl⟩,_⟩ := h.list_facts rfl
   have : b' = b := Option.some.inj (hb'.symm.trans hb)
   subst this
@@ -211,7 +201,7 @@ theorem HasTypeVQ.con_field_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Nat}
     (targetTypes : TypeAnnotations P C Γ us) (targetOrd : ∀ t ∈ us, Ordinary t) :
     ∃ v, vs[i]? = some v ∧ HasTypeVQ P B Ψ Q C Γ Φ v (a.subst us []) := by
   obtain ⟨_, targetField, _⟩ := h.constructor_field_inputs hc hT ha valid targetTypes targetOrd
-  obtain ⟨cd',hc',hn,hk,_,_,xs,ht,hr⟩ := h.inv_con rfl
+  obtain ⟨cd',hc',hn,hk,_,_,xs,ht,ws,hws,hr⟩ := h.inv_con rfl
   have sourceOrd := hk.ordinary
   have he : cd' = cd := Option.some.inj (hc'.symm.trans hc)
   subst cd'
@@ -227,7 +217,7 @@ theorem HasTypeVQ.con_field_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Nat}
       exact (Ty.ordinary_norm _).mpr (sourceOrd s hs)) targetOrd hr
   rw [Ty.subst_norm_images] at hl
   obtain ⟨v,hv,hvty⟩ := h.con_field hc ha
-  exact ⟨v,hv,HasTypeVQ.V_Sub₀ hvty hl targetField.wf targetField.sorted targetField.declared⟩
+  exact ⟨v,hv,HasTypeVQ.V_Sub hvty hl targetField.wf targetField.sorted targetField.declared hws.1 hws.2⟩
 
 theorem HasTypeVQ.field_facts_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Nat} {a : Ty} {t : Term}
     (h : HasTypeVQ P B Ψ Q C Γ Φ (.con c ts vs) T) (hc : P.cons c = some cd)
@@ -235,7 +225,7 @@ theorem HasTypeVQ.field_facts_by_type {P B Ψ Q C Γ Φ T c ts vs cd us} {i : Na
     (valid : P.VarianceValid)
     (targetTypes : TypeAnnotations P C Γ us) (targetOrd : ∀ t ∈ us, Ordinary t)
     (hs : (Val.toTermSlots vs)[i]? = some (some t)) :
-    ∀ p ∈ (a.subst us []).assume, Entails [] .empty Γ.sortTable (Γ.facts ++ Φ) (p.open t) := by
+    ∀ p ∈ (a.subst us []).assume, Ctx.Derives P B Ψ Q C Γ Φ (p.open t) := by
   obtain ⟨v,hv,hvty⟩ := h.con_field_by_type hc hT ha valid targetTypes targetOrd
   have he : v.toTerm? = some t := by
     simpa only [Val.toTermSlots_eq_map, List.getElem?_map, hv, Option.map_some,

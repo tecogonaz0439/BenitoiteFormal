@@ -22,15 +22,16 @@ private theorem at_source {P B Ψ Q C Γ Φ Rs m a e L cap R kind name shape bas
     (hQ : Q = Qempty) (hC : C = [])
     (hm : m = .checkAt kind name shape bases pattern input index) :
     AtCallAdmissible P B Ψ Qempty [] Γ Φ kind name shape bases pattern input index ∧
-      Ty.LeQ P [] .empty [] [] (cap.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) (cap.closeTy a) := by
+      Ty.ScopedLe P B [] Γ Φ (.data shape.owner [.scoped name kind index,shape.errorType]) a := by
   match h with
-  | .C_CheckAt ha => subst Q C; cases hm; exact ⟨ha,.refl⟩
-  | .C_Sub hb hl _ _ _ _ _ _ =>
+  | .C_CheckAt ha => subst Q C; cases hm; exact ⟨ha,.ofLe .refl⟩
+  | .C_Sub hb hl _ _ _ _ hvs hsub =>
     obtain ⟨ha,hle⟩ := at_source hb hc hQ hC hm
     subst Q C
-    exact ⟨ha,.trans hle (hl.stripScope_nil.bind (valEnv cap.env) hc.transport (ScopeLe.refl _))⟩
+    exact ⟨ha,hle.trans (.intro hl hvs hsub)⟩
   | .C_Normal hb =>
-    simpa only [Capture.closeTy,substTyValues_norm_source] using at_source hb hc hQ hC hm
+    obtain ⟨ha,hle⟩ := at_source hb hc hQ hC hm
+    exact ⟨ha,hle.trans_le (.convert (Ty.norm_idem _).symm)⟩
   | .C_Eff hb _ => exact at_source hb hc hQ hC hm
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_If .. |
     .C_Match .. | .C_Lazy .. | .C_Escape .. | .C_Use .. | .C_Handle .. | .C_Handle_Fail .. |
@@ -44,7 +45,7 @@ theorem ClosureTy.at_inputs {P B Ψ R q a e kind name shape bases pattern input 
     (hv : q.code = .checkAt kind name shape bases pattern input index) :
     ∃ Γ Φ, CaptureOk P B Ψ R Γ Φ q.capture ∧
       AtCallAdmissible P B Ψ Qempty [] Γ Φ kind name shape bases pattern input index ∧
-      Ty.LeQ P [] .empty [] [] (q.capture.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) a := by
+      ∃ as, q.capture.closeTy as = a ∧ Ty.ScopedLe P B [] Γ Φ (.data shape.owner [.scoped name kind index,shape.errorType]) as := by
   obtain ⟨cap,Γ,Φ,Rs,m,as,es,L,ρ,rfl,hc,hb,hl,hr,rfl,rfl,hrs⟩ := hq.open_zero
   cases m
   case checkAt k n sh bs p v ix =>
@@ -53,8 +54,18 @@ theorem ClosureTy.at_inputs {P B Ψ R q a e kind name shape bases pattern input 
     rw [he] at hv
     cases hv
     obtain ⟨ha,hle⟩ := at_source hb hc rfl rfl rfl
-    exact ⟨Γ,Φ,hc,ha,hle⟩
+    exact ⟨Γ,Φ,hc,ha,_,rfl,hle⟩
   all_goals simp only [Closure.code,Comp.resolveLocals] at hv; injection hv
+
+/-- 誤りの枝のための、閉じた範囲つきの部分型の形。 -/
+theorem ClosureTy.at_inputs_closed {P B Ψ R q a e kind name shape bases pattern input index}
+    (hA : Builtins.ValueAssumptions P B) (hq : ClosureTy P B Ψ [] R q a e)
+    (hv : q.code = .checkAt kind name shape bases pattern input index) :
+    ∃ Γ Φ, CaptureOk P B Ψ R Γ Φ q.capture ∧
+      AtCallAdmissible P B Ψ Qempty [] Γ Φ kind name shape bases pattern input index ∧
+      Ty.ScopedLe P B [] [] [] (q.capture.closeTy (.data shape.owner [.scoped name kind index,shape.errorType])) a := by
+  obtain ⟨Γ,Φ,hc,ha,as,rfl,hl⟩ := hq.at_inputs hv
+  exact ⟨Γ,Φ,hc,ha,hc.closeLe hA hl⟩
 
 private theorem closed_input_type {cap : Capture} {a : Ty} (h : a.WF 0 0 0) : cap.closeTy a.norm = a.norm := by
   change a.norm.substV (valEnv cap.env).values = a.norm

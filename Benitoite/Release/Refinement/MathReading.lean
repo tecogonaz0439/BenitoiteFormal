@@ -132,44 +132,6 @@ mutual
     | .invariant_cons he t => .invariant_cons he t.toRuntime
 end
 
-mutual
-  /-- 空の表の実行時の読みの導出は、今の部分型の導出である。空の表では証明書の検査が範囲に依らないので、篩の規則の
-  導出の範囲を外す（`Entails.stripScope_nil`）。 -/
-  theorem Ty.LeQR.toLeQ {P A Γ Φ a b} (h : Ty.LeQR .runtime P [] A Γ Φ a b) : Ty.LeQ P [] A Γ Φ a b := by
-    match h with
-    | .ofLeQ _ h => exact h
-    | .refl => exact .refl
-    | .convert he => exact .convert he
-    | .forget => exact .forget
-    | .trans h₁ h₂ => exact .trans h₁.toLeQ h₂.toLeQ
-    | .fn_effect hc => exact .fn_effect hc
-    | .list h => exact .list h.toLeQ
-    | .lazy h => exact .lazy h.toLeQ
-    | .map_value hk h => exact .map_value hk h.toLeQ
-    | .scoped hc => exact .scoped hc
-    | .scoped_forget => exact .scoped_forget
-    | .introduce hs he =>
-      have he := he.stripScope_nil
-      rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
-      exact .introduce₀ hs he
-    | .refine h hp hq he =>
-      have ih := h.toLeQ
-      have he := he.stripScope_nil
-      rw [assumptionsWith_runtime, Ctx.sortTable_extend, ← Ctx.sortTable_cons_some] at he
-      exact .refine₀ ih hp hq he
-    | .param h =>
-      exact .dependentFn (.tail .refl (.param (cs := []) .refl (fun _ hc => nomatch hc) (.done h.toLeQ (Eff.Covers.refl _ _ _))))
-    | .data h => exact .data h.toLe
-  /-- 型引数の版。 -/
-  theorem TypeArgsLeR.toLe {P A Γ Φ vs as bs} (h : TypeArgsLeR .runtime P [] A Γ Φ vs as bs) :
-      TypeArgsLe P [] A Γ Φ vs as bs := by
-    match h with
-    | .nil => exact .nil
-    | .covariant_cons ha t => exact .covariant_cons ha.toLeQ t.toLe
-    | .contravariant_cons ha t => exact .contravariant_cons ha.toLeQ t.toLe
-    | .invariant_cons he t => exact .invariant_cons he t.toLe
-end
-
 /-- 部分型の導出は、同じ表・範囲の実行時の読みの導出である。 -/
 theorem Ty.LeQ.toLeQR {P L A Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
     Ty.LeQR .runtime P L A Γ Φ a b := .ofLeQ rfl h

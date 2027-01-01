@@ -471,7 +471,7 @@ theorem StateTyR.match_body {P B σ Eb A v cap arms n alts body ws k μ}
     StateTyR P B σ Eb A (.run (.mk (cap.extendMany ws) body) k μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,⟨vs,hv,hq⟩,he,hk,hva,hca,hprefix,hvg,har,hcl,hkc,hμc,hranges⟩ := h
-  obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source
+  obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source hB.values
   rw [hroot] at hv
   have hi' := hi
   rw [hea] at hi'
@@ -666,7 +666,7 @@ theorem StateTyR.match_guard {P B σ Eb A v cap arms n alts guard body ws k μ}
       (.guardF v cap arms (n+1) (.mk (cap.extendMany ws) body) :: k) μ) := by
   have hstateRanges := h.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,hs,⟨vs,hv,hq⟩,he,hk,hva,hca,hprefix,hvg,har,hcl,hkc,hμc,hranges⟩ := h
-  obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source
+  obtain ⟨Γ,Φ,Rs,root,obs,arms0,input,as,es,L,ρ,hcap,ht,ho,hars,hL,hea,hroot,hR,ha,hee,hr,hx⟩ := hq.match_source hB.values
   rw [hroot] at hv
   have hi' := hi
   rw [hea] at hi'

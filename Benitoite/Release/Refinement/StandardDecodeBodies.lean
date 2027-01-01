@@ -209,17 +209,14 @@ private theorem successful_typed {Ψ R Δ} :
       (.var 4) (.base .integer) := .V_Var rfl (by intro b t e h; cases h)
   have hiTyped : HasTypeVQ recordProgram recordBuiltins Ψ Qempty [] wholeContext wholeFacts
       (.var 3) (.base .integer) := .V_Var rfl (by intro b t e h; cases h)
-  have checkLo : HasTypeVQ recordProgram recordBuiltins Ψ Qempty [] wholeContext wholeFacts
-      (.var 2) (comparisonType (.integer 0) (.var 5)) := .V_Var rfl (by intro b t e h; cases h)
-  have checkHi : HasTypeVQ recordProgram recordBuiltins Ψ Qempty [] wholeContext wholeFacts
-      (.var 1) (comparisonType (.integer 0) (.var 4)) := .V_Var rfl (by intro b t e h; cases h)
-  have checkWhole : HasTypeVQ recordProgram recordBuiltins Ψ Qempty [] wholeContext wholeFacts
-      (.var 0) (comparisonType (.var 5) (.var 4)) := .V_Var rfl (by intro b t e h; cases h)
-  have factLo := comparison_true (comparison_known checkLo rfl)
+  have factLo := comparison_true
+    (comparison_known (Γ := wholeContext) (Φ := wholeFacts) (i := 2) (left := .integer 0) (right := .var 5) rfl)
     (Entails.hyp (List.mem_append_right _ (by simp [wholeFacts])))
-  have factHi := comparison_true (comparison_known checkHi rfl)
+  have factHi := comparison_true
+    (comparison_known (Γ := wholeContext) (Φ := wholeFacts) (i := 1) (left := .integer 0) (right := .var 4) rfl)
     (Entails.hyp (List.mem_append_right _ (by simp [wholeFacts])))
-  have factWhole := comparison_whole_true (comparison_known checkWhole rfl)
+  have factWhole := comparison_whole_true
+    (comparison_known (Γ := wholeContext) (Φ := wholeFacts) (i := 0) (left := .var 5) (right := .var 4) rfl)
     (Entails.hyp (List.mem_append_right _ (by simp [wholeFacts])))
   exact whole_construct loTyped hiTyped rfl rfl factLo factHi (by
     simpa [constructedComparison,envelopeTerm,Pred.open,predBind,termBind,termBind?,bindSlots,slotBind] using factWhole)

@@ -4,9 +4,8 @@ import Benitoite.Release.Refinement.TypedFactsDerives
 
 /-! # 値の代入の像: 事実を欄に持たない写しと、範囲を持つ事実
 
-`TypedImages.transport` は、事実の欄を空の範囲の照会で持つ `Transport` を返す。これを二つに分ける。
 `TypedImages.core` は事実の欄を持たない写し（`TransportCore`）を返し、`TypedImages.facts_scoped` は、文脈の事実と
-条件の像を、正当化した主張の列を足した範囲の照会で返す（文脈の事実は `HasTypeVQ.assume_optional_derives` で導く）。
+条件の像を、正当化した主張の列を足した範囲の照会で返す（文脈の事実は `HasTypeVQ.assume_optional` で導く）。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -27,7 +26,7 @@ theorem TypedImages.facts_scoped {P B store Q C Γ Δ Ξ σ Φ}
   rcases List.mem_append.mp hp with hp | hp
   · obtain ⟨i, a, q, hi, hq, rfl⟩ := Ctx.mem_facts.mp hp
     have ht := h i a hi (Ty.assume_ordinary hq)
-    have he := ht.assume_optional_derives (predBind (upValues (valEnv σ).values) q)
+    have he := ht.assume_optional (predBind (upValues (valEnv σ).values) q)
       (Ty.assume_bind a (valEnv σ) (by intro i; simp [valEnv, Ty.core]) q hq)
     change Ctx.Derives _ _ _ _ _ _ _ (predBind (valEnv σ).values (q.openOptional (some (.var i))))
     rw [predBind_open_optional]

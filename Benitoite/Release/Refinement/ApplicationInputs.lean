@@ -15,8 +15,9 @@ example {P B Ψ Q C Γ Φ t u ws a e}
     (h : TelClosure P [] .empty Γ Φ t u)
     (args : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws u a e) :
     ∃ b f, HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t b f ∧
-      Ty.LeQ P [] .empty Γ Φ b a ∧ Eff.Covers Γ Φ e f :=
-  h.apply hΓ ht args
+      Ty.LeQ P [] .empty Γ Φ b a ∧ Eff.Covers Γ Φ e f := by
+  obtain ⟨b,f,hargs,⟨_,_,le⟩,cov⟩ := TelClosure.apply hΓ ht (.ofClosure h) args
+  exact ⟨b,f,hargs,le.stripScope_nil,cov⟩
 
 private theorem empty_regular (P : Program) : CaptureContextRegular P [] [] := by
   constructor
@@ -37,8 +38,9 @@ example {P B Ψ Q C Γ Φ R T E L f ws}
     (typed : HasTypeCQ P B Ψ Q C Γ Φ R (.app f ws) T E L) :
     ∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧
-      Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e :=
-  typed.app_tel rfl hw hs hd reg.capture_context
+      Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
+  obtain ⟨t,r,e,hf,hargs,⟨_,_,le⟩,cov⟩ := typed.app_tel rfl hw hs hd reg.capture_context
+  exact ⟨t,r,e,hf,hargs,le.stripScope_nil,cov⟩
 
 /-- 同じ実ストアの形成を使い、runの閉じた呼出しを共通の依存列へ移す。 -/
 theorem StateTyE.app_inputs {P B σ Eb q k μ f ws}
@@ -48,7 +50,7 @@ theorem StateTyE.app_inputs {P B σ Eb q k μ f ws}
       HasTypeVQ P B Ψ Qempty [] [] [] f (.dependentFn t) ∧
       Ty.Annotation P [] [] (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws t r ef ∧
-      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef := by
+      Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e ef := by
   have hstateRanges := state.rangesClosed
   obtain ⟨Ψ,R,a,b,e,e1,store,typed,_,_,_,_,_,_⟩ := state
   have hw := store.2.1
@@ -69,7 +71,7 @@ theorem StateTyE.primitive_contract_inputs {P B σ Eb q k μ b ts es rs ws}
       SignatureInstance P [] [] (Tel.instR rs sg.tel) (TypeCtx.kinds sg.tparams) ts es ∧
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) r ef ∧
-      Ty.LeQ P [] .empty [] [] r a ∧ Eff.Covers [] [] e ef := by
+      Ty.ScopedLe P B [] [] [] r a ∧ Eff.Covers [] [] e ef := by
   obtain ⟨Ψ,R,a,e,t,r,ef,store,typed,hf,ann,args,le,cov⟩ :=
     state.app_inputs hP hPB hB view
   obtain ⟨sg,u,hs,range,_,ad,inst,core,relation⟩ := hf.inv_prim rfl

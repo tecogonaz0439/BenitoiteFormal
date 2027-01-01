@@ -66,26 +66,26 @@ theorem handle_inv {P B Ψ Q C Γ Φ Rs code m h a e L}
     (∃ t εm ε, HasTypeCQ P B Ψ Q C Γ Φ Rs m t εm L ∧
       Eff.Sub εm (Eff.union ε (handled P B h)) ∧
       HasTypeClausesQ P B Ψ Q C Γ Φ Rs εm h t ε L ∧
-      Eff.Covers Γ Φ e ε ∧ Ty.LeQ P [] .empty Γ Φ t a) ∨
+      Eff.Covers Γ Φ e ε ∧ Ty.ScopedLe P B C Γ Φ t a) ∨
     (∃ t E eb rest ec, HasTypeCQ P B Ψ Q C Γ Φ Rs m t eb L ∧
       Eff.Sub eb (Eff.union (Eff.singleFail E) rest) ∧ NoFail Q rest ∧
       HasFailureClause P B Ψ Q C Γ Φ E Rs h t ec L ∧
-      Eff.Covers Γ Φ e (Eff.union rest ec) ∧ Ty.LeQ P [] .empty Γ Φ t a) := by
+      Eff.Covers Γ Φ e (Eff.union rest ec) ∧ Ty.ScopedLe P B C Γ Φ t a) := by
   match hm with
   | .C_Handle hb hsub hcl =>
     cases hcode
-    exact .inl ⟨_, _, _, hb, hsub, hcl, Eff.Covers.refl _ _ _, .refl⟩
+    exact .inl ⟨_, _, _, hb, hsub, hcl, Eff.Covers.refl _ _ _, .ofLe .refl⟩
   | .C_Handle_Fail hb hsub hn hf =>
     cases hcode
-    exact .inr ⟨_, _, _, _, _, hb, hsub, hn, hf, Eff.Covers.refl _ _ _, .refl⟩
+    exact .inr ⟨_, _, _, _, _, hb, hsub, hn, hf, Eff.Covers.refl _ _ _, .ofLe .refl⟩
   | .C_Normal hh =>
     rcases handle_inv hh hcode with ⟨t, εm, ε, h1, h2, h3, h4, h5⟩ | ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6⟩
-    · exact .inl ⟨t, εm, ε, h1, h2, h3, h4, .trans h5 (.convert (Ty.norm_idem _).symm)⟩
-    · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, .trans h6 (.convert (Ty.norm_idem _).symm)⟩
-  | .C_Sub hh hle hcov _ _ _ _ _ =>
+    · exact .inl ⟨t, εm, ε, h1, h2, h3, h4, h5.trans_le (.convert (Ty.norm_idem _).symm)⟩
+    · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6.trans_le (.convert (Ty.norm_idem _).symm)⟩
+  | .C_Sub hh hle hcov _ _ _ hvs hsub =>
     rcases handle_inv hh hcode with ⟨t, εm, ε, h1, h2, h3, h4, h5⟩ | ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6⟩
-    · exact .inl ⟨t, εm, ε, h1, h2, h3, hcov.trans h4, .trans h5 hle.stripScope_nil⟩
-    · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, hcov.trans h5, .trans h6 hle.stripScope_nil⟩
+    · exact .inl ⟨t, εm, ε, h1, h2, h3, hcov.trans h4, h5.trans (.intro hle hvs hsub)⟩
+    · exact .inr ⟨t, E, eb, rest, ec, h1, h2, h3, h4, hcov.trans h5, h6.trans (.intro hle hvs hsub)⟩
   | .C_Eff hh hcov =>
     rcases handle_inv hh hcode with ⟨t, εm, ε, h1, h2, h3, h4, h5⟩ | ⟨t, E, eb, rest, ec, h1, h2, h3, h4, h5, h6⟩
     · exact .inl ⟨t, εm, ε, h1, h2, h3, hcov.trans h4, h5⟩
@@ -140,17 +140,17 @@ private theorem let_inv {P B Ψ Q C Γ Φ Rs code m n a e L}
       HasTypeCQ P B Ψ Q C (Γ.extend a0) (Φ.map Pred.lift) (Rs.map (Ty.shiftV 1 0))
         n (b.shiftV 1 0) (Eff.shiftV 1 0 ε) (localExtend 1 L) ∧
       Ty.Declared P C Γ b ∧ HasTypeCQ P B Ψ Q C Γ Φ Rs (.letIn m n) b ε L ∧
-      Eff.Covers Γ Φ e ε ∧ Ty.LeQ P [] .empty Γ Φ b a := by
+      Eff.Covers Γ Φ e ε ∧ Ty.ScopedLe P B C Γ Φ b a := by
   match hm with
   | hh@(.C_Let h1 h2 h3) =>
     cases hcode
-    exact ⟨_, _, _, h1, h2, h3, hh, Eff.Covers.refl _ _ _, .refl⟩
+    exact ⟨_, _, _, h1, h2, h3, hh, Eff.Covers.refl _ _ _, .ofLe .refl⟩
   | .C_Normal hh =>
     obtain ⟨a0, b, ε, h1, h2, h3, h4, h5, h6⟩ := let_inv hh hcode
-    exact ⟨a0, b, ε, h1, h2, h3, h4, h5, .trans h6 (.convert (Ty.norm_idem _).symm)⟩
-  | .C_Sub hh hle hcov _ _ _ _ _ =>
+    exact ⟨a0, b, ε, h1, h2, h3, h4, h5, h6.trans_le (.convert (Ty.norm_idem _).symm)⟩
+  | .C_Sub hh hle hcov _ _ _ hvs hsub =>
     obtain ⟨a0, b, ε, h1, h2, h3, h4, h5, h6⟩ := let_inv hh hcode
-    exact ⟨a0, b, ε, h1, h2, h3, h4, hcov.trans h5, .trans h6 hle.stripScope_nil⟩
+    exact ⟨a0, b, ε, h1, h2, h3, h4, hcov.trans h5, h6.trans (.intro hle hvs hsub)⟩
   | .C_Eff hh hcov =>
     obtain ⟨a0, b, ε, h1, h2, h3, h4, h5, h6⟩ := let_inv hh hcode
     exact ⟨a0, b, ε, h1, h2, h3, h4, hcov.trans h5, h6⟩
@@ -167,13 +167,13 @@ theorem ContTy.return_wf {P B σ Ψ R ε k a b Eb Re} (h : ContTy P B σ Ψ R ε
   | K_Empty => subst hRe; intro r hr; cases hr
   | K_Mark _ ha _ => intro r hr; cases hr; exact ha.wf
   | K_Update | K_Guard => intro r hr; cases hr
-  | K_Let _ _ _ _ _ ih | K_Release _ _ _ _ _ ih | K_Drop _ _ _ ih | K_Sub _ _ ih => exact ih hRe
+  | K_Let _ _ _ _ _ ih | K_Release _ _ _ _ _ ih | K_Drop _ _ _ ih | K_Sub _ _ _ _ ih => exact ih hRe
   | K_Handle _ _ _ _ _ _ _ _ _ _ _ _ _ ih => exact ih hRe
   | K_Handle_Fail _ _ _ _ _ _ _ _ _ _ _ _ _ ih => exact ih hRe
 
 /-- 実際の E_Let の一歩。前半は広げた全体効果で、後半は一束縛の閉包で型付ける。 -/
 theorem e_let_post {P B σ Ψ R q m n a e1 e k b Eb}
-    (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ)
+    (hA : Builtins.ValueAssumptions P B) (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ)
     (hq : ClosureTy P B Ψ [] R q a e1) (hsub : Eff.Sub e1 e)
     (hk : ContTy P B σ Ψ R e k a b Eb none)
     (hv : q.view = .letIn m n) (had : (Closure.mk q.capture n).Adequate σ) :
@@ -193,7 +193,7 @@ theorem e_let_post {P B σ Ψ R q m n a e1 e k b Eb}
   injection hv with hv1 hv2
   subst hv1; subst hv2
   obtain ⟨a0, c, ε, h1, h2, hdc, hlet, hcov, hle⟩ := let_inv hb rfl
-  have hle' : Ty.LeQ P [] .empty [] [] (cap.closeTy c) (cap.closeTy as) := hle.bind (valEnv cap.env) hc.transport (ScopeLe.refl _)
+  have hle' : Ty.ScopedLe P B [] [] [] (cap.closeTy c) (cap.closeTy as) := hc.closeLe hA hle
   have hcc := capture_comp_annotation hw hs hd hc hlet
   have hup : Ty.Annotation P [] [] (.dependentFn (.done (cap.closeTy c) (cap.closeEff es))) :=
     ⟨⟨hcc.wf, hann.wf.2⟩, ⟨hcc.sorted, hann.sorted.2⟩, ⟨hcc.declared, hann.declared.2⟩⟩
@@ -250,7 +250,7 @@ theorem e_let_post {P B σ Ψ R q m n a e1 e k b Eb}
   simp only [List.map_cons, List.map_nil, List.length_cons, List.length_nil, Nat.zero_add,
     Capture.closeTyAt, Capture.closeEffAt, h3, h4] at hbody'
   conv at hbody' => arg 5; rw [←hRid]
-  exact ⟨_, _, hq1, hsub, ContTy.K_Let hbody' had ⟨hclosea.wf, hclosea.sorted, hclosea.declared⟩ hsub (.K_Sub₀ hk hle')⟩
+  exact ⟨_, _, hq1, hsub, ContTy.K_Let hbody' had ⟨hclosea.wf, hclosea.sorted, hclosea.declared⟩ hsub (.K_SubS hk hle')⟩
 theorem split_fail_annotated {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2}
     (h : ContTy P B σ Ψ R ε k a b Eb Re)
     (he : k = k1 ++ .handleF cap [.fail E0 body] :: k2) :
@@ -264,9 +264,9 @@ theorem split_fail_annotated {P B σ Ψ R ε k a b Eb Re cap E0 body k1 k2}
           (∀ r, Rs = some r → r.Declared P [] Γ) := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ hl ih =>
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,ec,et,Rh,h1,h2,h3,h4,h5,h6⟩ := ih he
-    exact ⟨t,ec,et,Rh,.K_Sub₀ h1 hl,h2,h3,h4,h5,h6⟩
+    exact ⟨t,ec,et,Rh,.K_Sub h1 hl hvs hsub,h2,h3,h4,h5,h6⟩
   | K_Let hq had ha hs _ ih =>
     cases k1 with
     | nil => cases he

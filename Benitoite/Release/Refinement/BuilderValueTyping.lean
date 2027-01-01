@@ -17,7 +17,7 @@ private theorem builder_list_elements {P B Ψ a vs}
     HasTypeEach P B Ψ [] [] [] vs a := by
   obtain ⟨b,hb,t,ht,hle⟩ := hv.inv_list rfl
   cases Option.some.inj ht
-  exact PatternBindings.each_of_mem (fun v hv => .V_Sub₀ (hb.member hv) hle ha.wf ha.sorted ha.declared)
+  exact PatternBindings.each_of_mem (fun v hv => .V_SubS (hb.member hv) hle ha.wf ha.sorted ha.declared)
 
 private theorem builder_snapshot {P B Ψ kind c} (h : BuilderCellOk P B Ψ kind c) :
     HasTypeV P B Ψ [] [] [] c.snapshot kind.contents := by

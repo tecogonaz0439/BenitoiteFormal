@@ -133,8 +133,8 @@ theorem order_trans {P Γ Φ a b c v} {left : MeaningLe P Γ Φ a b} {right : Me
   exact hr η facts sorted (hl η facts sorted source)
 
 /-- 基底の内側 IH と自己を加えたモデルでの含意から篩の意味を移送する。 -/
-theorem order_refine {P Γ Φ a b p q v} {base : MeaningLe P Γ Φ a b}
-    (ih : MOrder v base) (entails : Entails [] .empty (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q) :
+theorem order_refine {P Γ Φ a b p q v A} {base : MeaningLe P Γ Φ a b}
+    (ih : MOrder v base) (entails : Entails [] A (Ctx.sortTable (some a :: Γ)) (p :: assumptions Γ Φ a) q) :
     MOrder v (.refine base entails) := by
   intro η facts sorted source
   exact valueMeaning_refine source (ih η facts sorted (ValueMeaning.refined_iff.mp source).1) facts sorted entails

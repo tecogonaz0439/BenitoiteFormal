@@ -14,7 +14,7 @@ theorem ContTy.return_annotation {P B σ Ψ R ε k a b Eb Re}
   | .K_Empty _ _ => intro r hr; rw [hRe] at hr; cases hr
   | .K_Mark _ ha => intro r hr; cases hr; exact ha
   | .K_Update .. | .K_Guard .. => intro r hr; cases hr
-  | .K_Let _ _ _ _ ht | .K_Release _ _ _ _ ht | .K_Drop _ _ ht | .K_Sub ht _ =>
+  | .K_Let _ _ _ _ ht | .K_Release _ _ _ _ ht | .K_Drop _ _ ht | .K_Sub ht .. =>
     exact ContTy.return_annotation ht hRe
   | .K_Handle ht .. | .K_Handle_Fail ht .. => exact ContTy.return_annotation ht hRe
 termination_by structural h
@@ -35,20 +35,20 @@ private theorem closure_normal {P B Ψ R q a e}
 
 private theorem normal_return_tail_base {P B σ Ψ R ε k a b Eb Re}
     (h : ContTy P B σ Ψ R ε k a b Eb Re) (hRe : Re = none)
-    (n : Ty) (ha : Ty.Annotation P [] [] n) (hn : n.Normal) (hl : Ty.LeQ P [] .empty [] [] n a) :
+    (n : Ty) (ha : Ty.Annotation P [] [] n) (hn : n.Normal) (hl : Ty.ScopedLe P B [] [] [] n a) :
     ∃ R', (∀ r, R' = some r → r.Normal) ∧ ContTy P B σ Ψ R' ε k n b Eb Re := by
   match h with
   | hh@(.K_Empty ..) =>
-    exact ⟨_,(by intro r hr; rw [hRe] at hr; cases hr),.K_Sub₀ hh hl⟩
+    exact ⟨_,(by intro r hr; rw [hRe] at hr; cases hr),.K_SubS hh hl⟩
   | hh@(.K_Let hq ..) =>
-    refine ⟨_,?_,.K_Sub₀ hh hl⟩
+    refine ⟨_,?_,.K_SubS hh hl⟩
     intro r hr
     have hh := hq.return_normal (r.shiftV 1 0) (by rw [hr]; rfl)
     apply Ty.shiftV_injective 1 0
     change (r.shiftV 1 0).norm = r.shiftV 1 0 at hh
     simpa only [Ty.norm_shiftV] using hh
-  | .K_Mark ht _ => exact ⟨some n,by intro r hr; cases hr; exact hn,.K_Mark (.K_Sub₀ ht hl) ha⟩
-  | hh@(.K_Update ..) | hh@(.K_Guard ..) => exact ⟨none,by intros; contradiction,.K_Sub₀ hh hl⟩
+  | .K_Mark ht _ => exact ⟨some n,by intro r hr; cases hr; exact hn,.K_Mark (.K_SubS ht hl) ha⟩
+  | hh@(.K_Update ..) | hh@(.K_Guard ..) => exact ⟨none,by intros; contradiction,.K_SubS hh hl⟩
   | .K_Release hv had hr hs ht =>
     obtain ⟨R',hR,ht'⟩ := normal_return_tail_base ht hRe n ha hn hl
     exact ⟨R',hR,.K_Release hv had hr hs ht'⟩
@@ -56,8 +56,8 @@ private theorem normal_return_tail_base {P B σ Ψ R ε k a b Eb Re}
     obtain ⟨R',hR,ht'⟩ := normal_return_tail_base ht hRe n ha hn hl
     exact ⟨R',hR,.K_Drop hloc hs ht'⟩
   | hh@(.K_Handle _ _ _ _ _ hR ..) | hh@(.K_Handle_Fail _ _ _ _ _ hR ..) =>
-    exact ⟨_,fun r hr => closeR_normal (hR.trans hr),.K_Sub₀ hh hl⟩
-  | .K_Sub ht hle => exact normal_return_tail_base ht hRe n ha hn (.trans hl hle)
+    exact ⟨_,fun r hr => closeR_normal (hR.trans hr),.K_SubS hh hl⟩
+  | .K_Sub ht hle hvs hsub => exact normal_return_tail_base ht hRe n ha hn (hl.trans (.intro hle hvs hsub))
 termination_by structural h
 
 
@@ -73,25 +73,25 @@ private theorem empty_annotation {P a} (ha : Ty.Annotation P [] [] a) :
 
 private theorem handler_inv {P B σ Ψ R e k a b Eb Re cap cs}
     (h : ContTy P B σ Ψ R e (.handleF cap cs :: k) a b Eb Re) :
-    ∃ t et, Ty.LeQ P [] .empty [] [] a t ∧ ContTy P B σ Ψ R et k t b Eb Re := by
+    ∃ t et, Ty.ScopedLe P B [] [] [] a t ∧ ContTy P B σ Ψ R et k t b Eb Re := by
   generalize he : (.handleF cap cs :: k) = frames at h
   induction h with
-  | K_Handle ht _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.refl,ht⟩
-  | K_Handle_Fail ht _ _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.refl,ht⟩
-  | K_Sub _ hl ih =>
+  | K_Handle ht _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.ofLe .refl,ht⟩
+  | K_Handle_Fail ht _ _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.ofLe .refl,ht⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,et,hle,ht⟩ := ih he
-    exact ⟨t,et,.trans hl hle,ht⟩
+    exact ⟨t,et,(Ty.ScopedLe.intro hl hvs hsub).trans hle,ht⟩
   | _ => cases he
 
 private theorem drop_inv {P B σ Ψ R e k a b Eb Re l}
     (h : ContTy P B σ Ψ R e (.drop l :: k) a b Eb Re) :
-    ∃ t, Ty.LeQ P [] .empty [] [] a t ∧ ContTy P B σ Ψ R e k t b Eb Re := by
+    ∃ t, Ty.ScopedLe P B [] [] [] a t ∧ ContTy P B σ Ψ R e k t b Eb Re := by
   generalize he : (.drop l :: k) = frames at h
   induction h with
-  | K_Drop _ _ ht => cases he; exact ⟨_,.refl,ht⟩
-  | K_Sub _ hl ih =>
+  | K_Drop _ _ ht => cases he; exact ⟨_,.ofLe .refl,ht⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,hle,ht⟩ := ih he
-    exact ⟨t,.trans hl hle,ht⟩
+    exact ⟨t,(Ty.ScopedLe.intro hl hvs hsub).trans hle,ht⟩
   | _ => cases he
 
 theorem StateTyE.handler_return_const {P B σ Eb q c cap cs k μ}
@@ -201,16 +201,16 @@ private theorem resume_closed {P B Ψ R q l c a e}
 private theorem resume_inv {P B Ψ Q C Γ Φ R code a e L l c}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code a e L) (he : code = .resume (.loc l) (.const c)) :
     ∃ x t ec r, Ψ l = some (.cont x t ec r) ∧ r.map Ty.norm = R.map Ty.norm ∧
-      HasTypeVQ P B Ψ Q C Γ Φ (.const c) x.norm ∧ Ty.LeQ P [] .empty Γ Φ t.norm a ∧ Eff.Covers Γ Φ e ec := by
+      HasTypeVQ P B Ψ Q C Γ Φ (.const c) x.norm ∧ Ty.ScopedLe P B C Γ Φ t.norm a ∧ Eff.Covers Γ Φ e ec := by
   match h with
-  | .C_ResumeL hl hv hd => cases he; exact ⟨_,_,_,_,hl,rfl,hv.V_Normal,.convert (Ty.norm_idem _),.refl _ _ _⟩
-  | .C_ResumeLNorm hl hr hv hd => cases he; exact ⟨_,_,_,_,hl,hr,hv,.refl,Eff.covers_norm_left.mpr (.refl _ _ _)⟩
-  | .C_Sub hh hl hc _ _ _ _ _ =>
+  | .C_ResumeL hl hv hd => cases he; exact ⟨_,_,_,_,hl,rfl,hv.V_Normal,.ofLe (.convert (Ty.norm_idem _)),.refl _ _ _⟩
+  | .C_ResumeLNorm hl hr hv hd => cases he; exact ⟨_,_,_,_,hl,hr,hv,.ofLe .refl,Eff.covers_norm_left.mpr (.refl _ _ _)⟩
+  | .C_Sub hh hl hc _ _ _ hvs hsub =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
-    exact ⟨x,t,ec,r,hp,hr,hv,.trans hle hl.stripScope_nil,hc.trans hcov⟩
+    exact ⟨x,t,ec,r,hp,hr,hv,hle.trans (.intro hl hvs hsub),hc.trans hcov⟩
   | .C_Normal hh =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
-    exact ⟨x,t,ec,r,hp,hr,hv,.trans hle (.convert (Ty.norm_idem _).symm),hcov⟩
+    exact ⟨x,t,ec,r,hp,hr,hv,hle.trans_le (.convert (Ty.norm_idem _).symm),hcov⟩
   | .C_Eff hh hc =>
     obtain ⟨x,t,ec,r,hp,hr,hv,hle,hcov⟩ := resume_inv hh he
     exact ⟨x,t,ec,r,hp,hr,hv,hle,hc.trans hcov⟩
@@ -250,11 +250,11 @@ theorem StateTyE.resume_const {P B σ Eb q l c k μ saved}
   subst r
   obtain ⟨x',t',ec',r',hp',hend,R0,e0,hks⟩ := hs.cell l _ hl
   cases Option.some.inj (hp'.symm.trans hp)
-  have ht := hks.resume_append hend (.trans (.convert (Ty.norm_idem _).symm) hle) hk
+  have ht := hks.resume_append hend (.le_trans (.convert (Ty.norm_idem _).symm) hle) hk
     (he.covers.trans hcov)
   have hxa := const_annotation hv' rfl
   have ht' := ContTy.K_Sub₀ ht (Ty.LeQ.convert (Ty.norm_idem x))
-  obtain ⟨R'',hRn,ht''⟩ := normal_return_tail_base ht' rfl x.norm hxa (Ty.norm_idem _) .refl
+  obtain ⟨R'',hRn,ht''⟩ := normal_return_tail_base ht' rfl x.norm hxa (Ty.norm_idem _) (.ofLe .refl)
   have hra := ContTy.return_annotation ht'' rfl
   have hq' := ClosureTy.pure (.C_Return (R := R'') hv') (empty_annotation hxa)
     (fun r hh => ⟨(hra r hh).wf,(hra r hh).declared⟩) (Ty.norm_idem _) hRn
@@ -270,13 +270,13 @@ theorem StateTyE.resume_const {P B σ Eb q l c k μ saved}
 private theorem drop_release_inv {P B σ Ψ R e k a b Eb Re l}
     (h : ContTy P B σ Ψ R e (.drop l :: k) a b Eb Re) :
     ∃ t b' t' e' R', Ψ l = some (.cont b' t' e' R') ∧ (e'.mem (.name stateEff (.fixed .top)) → e.mem (.name stateEff (.fixed .top))) ∧
-      Ty.LeQ P [] .empty [] [] a t ∧ ContTy P B σ Ψ R e k t b Eb Re := by
+      Ty.ScopedLe P B [] [] [] a t ∧ ContTy P B σ Ψ R e k t b Eb Re := by
   generalize he : (.drop l :: k) = frames at h
   induction h with
-  | K_Drop hl hc ht => cases he; exact ⟨_,_,_,_,_,hl,hc,.refl,ht⟩
-  | K_Sub _ hl ih =>
+  | K_Drop hl hc ht => cases he; exact ⟨_,_,_,_,_,hl,hc,.ofLe .refl,ht⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,b',t',e',R',hp,hc,hle,ht⟩ := ih he
-    exact ⟨t,b',t',e',R',hp,hc,.trans hl hle,ht⟩
+    exact ⟨t,b',t',e',R',hp,hc,(Ty.ScopedLe.intro hl hvs hsub).trans hle,ht⟩
   | _ => cases he
 
 theorem releases_mem (f : Frame) (k : Cont) (h : f ∈ releases k) : f ∈ k := by
@@ -339,7 +339,7 @@ theorem StateTyE.esc_drop_rel_const {P B σ Eb c l k μ saved}
   obtain ⟨t,b',t',e',R',hp,hcond,hle,ht⟩ := drop_release_inv hk
   obtain ⟨x,t2,e2,r2,hp2,_,R0,e0,hsv⟩ := hs.cell l _ hl
   cases Option.some.inj (hp2.symm.trans hp)
-  have ht2 := ContTy.prepend_releases (hdecl.noStateHandled hA) hsv (.K_Sub₀ ht hle) hcond
+  have ht2 := ContTy.prepend_releases (hdecl.noStateHandled hA) hsv (.K_SubS ht hle) hcond
   refine ⟨.E_EscDropRel rfl hl,Ψ,R,a,b,e,e1,hs.use_continuation hp,hq,he,ht2,had,hcl,?_,closed_set hμ trivial,
     ⟨hranges.1,(releases_rangesClosed (hranges.2.2 l _ hl)).append hranges.2.1.tail,
       hranges.2.2.set l True.intro⟩⟩
@@ -415,7 +415,7 @@ theorem StateTyE.exit_drop_rel {P B σ Eb n rs l k μ saved}
 /-- 同じ入力の契約を保ち、返却先を正規形の証人で選び直す。 -/
 theorem ContTy.normal_return_tail {P B σ Ψ R ε k a b Eb Re}
     (h : ContTy P B σ Ψ R ε k a b Eb Re) (hRe : Re = none)
-    (n : Ty) (ha : Ty.Annotation P [] [] n) (hn : n.Normal) (hl : Ty.LeQ P [] .empty [] [] n a) :
+    (n : Ty) (ha : Ty.Annotation P [] [] n) (hn : n.Normal) (hl : Ty.ScopedLe P B [] [] [] n a) :
     ∃ R', (∀ r, R' = some r → r.Normal) ∧ ContTy P B σ Ψ R' ε k n b Eb Re :=
   normal_return_tail_base h hRe n ha hn hl
 

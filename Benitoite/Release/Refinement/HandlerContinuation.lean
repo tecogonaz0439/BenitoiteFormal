@@ -18,12 +18,12 @@ def HandlerFrameTy (P : Program) (B : Builtins) (Ψ : StoreTy) (R : Option Ty)
 
 theorem ContTy.nil_inv {P B σ Ψ R ε k a b Eb Re}
     (h : ContTy P B σ Ψ R ε k a b Eb Re) (hk : k = []) :
-    Ty.LeQ P [] .empty [] [] a b ∧ Eff.Sub ε Eb ∧ R = Re ∧ Ty.Annotation P [] [] b := by
+    Ty.ScopedLe P B [] [] [] a b ∧ Eff.Sub ε Eb ∧ R = Re ∧ Ty.Annotation P [] [] b := by
   induction h with
-  | K_Empty he ha => exact ⟨.refl,he,rfl,ha⟩
-  | K_Sub _ hl ih =>
+  | K_Empty he ha => exact ⟨.ofLe .refl,he,rfl,ha⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨hl',he,hr,ha⟩ := ih hk
-    exact ⟨.trans hl hl',he,hr,ha⟩
+    exact ⟨(Ty.ScopedLe.intro hl hvs hsub).trans hl',he,hr,ha⟩
   | _ => cases hk
 
 private theorem end_tail {f : Frame} {k : Cont} (h : EndsWithHandle (f :: k)) (hk : k ≠ []) :
@@ -42,7 +42,7 @@ private theorem end_tail' {f : Frame} {k : Cont} (h : EndsWithHandle (f :: k))
 
 theorem ContTy.resume_append {P B σ Ψ R ε saved a t ec Rh}
     (hs : ContTy P B σ Ψ R ε saved a t ec Rh) (hend : EndsWithHandle saved)
-    {k u b Eb Re e} (hl : Ty.LeQ P [] .empty [] [] t u)
+    {k u b Eb Re e} (hl : Ty.ScopedLe P B [] [] [] t u)
     (hk : ContTy P B σ Ψ Rh e k u b Eb Re) (he : Eff.Covers [] [] e ec) :
     ContTy P B σ Ψ R ε (saved ++ k) a b Eb Re := by
   induction hs generalizing u with
@@ -57,14 +57,14 @@ theorem ContTy.resume_append {P B σ Ψ R ε saved a t ec Rh}
   | K_Guard hc hv ho hs hL har hr hx heq hR ht hef hb hsub hp _ had ih =>
     exact .K_Guard hc hv ho hs hL har hr hx heq hR ht hef hb hsub hp
       (ih (end_tail' hend (by intro cap cs h; cases h)) hl hk he) had
-  | K_Sub _ hle ih => exact .K_Sub₀ (ih hend hl hk he) hle
+  | K_Sub _ hle hvs hsub ih => exact .K_Sub (ih hend hl hk he) hle hvs hsub
   | @K_Handle R0 ε0 ec0 eb0 cap cs tail t0 b0 E0 Re0 Γ Φ Rs ts ecs ebs
       ht hc hb hcap hcs hR hty hec heb ha has hr had ih =>
     by_cases hn : tail = []
     · subst tail
       obtain ⟨hle,hsub,hR0,_⟩ := ht.nil_inv rfl
       subst Re0
-      exact .K_Handle (.K_Sub₀ hk (.trans hle hl)) ((he.trans hsub.covers).trans hc)
+      exact .K_Handle (.K_SubS hk (hle.trans hl)) ((he.trans hsub.covers).trans hc)
         hb hcap hcs hR hty hec heb ha has hr had
     · exact .K_Handle (ih (end_tail hend hn) hl hk he) hc hb hcap hcs hR hty hec heb ha has hr had
   | @K_Handle_Fail R0 ε0 ec0 rest E cap cs tail t0 b0 E0 Re0 Γ Φ Rs ts ecs Es
@@ -73,7 +73,7 @@ theorem ContTy.resume_append {P B σ Ψ R ε saved a t ec Rh}
     · subst tail
       obtain ⟨hle,hsub,hR0,_⟩ := ht.nil_inv rfl
       subst Re0
-      exact .K_Handle_Fail (.K_Sub₀ hk (.trans hle hl)) ((he.trans hsub.covers).trans hc)
+      exact .K_Handle_Fail (.K_SubS hk (hle.trans hl)) ((he.trans hsub.covers).trans hc)
         hn hcap hcs hR hty hec hE hr ((he.trans hsub.covers).trans hcov) ha had
     · exact .K_Handle_Fail (ih (end_tail hend hnil) hl hk he) hc hn hcap hcs hR hty hec hE hr hcov ha had
 
@@ -125,9 +125,9 @@ theorem ContTy.split_handle {P B σ Ψ R ε k a b Eb Re cap cs k1 k2}
         ∃ jx, eb.mem (.name l jx) ∧ jx.Covers ix) := by
   induction h generalizing k1 with
   | K_Empty _ _ => cases k1 <;> simp at he
-  | K_Sub _ hl ih =>
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,ec,eb,et,Rh,h1,h2,h3,h4,h5,h6⟩ := ih he
-    exact ⟨t,ec,eb,et,Rh,.K_Sub₀ h1 hl,h2,h3,h4,h5,h6⟩
+    exact ⟨t,ec,eb,et,Rh,.K_Sub h1 hl hvs hsub,h2,h3,h4,h5,h6⟩
   | K_Let hq had ha hs _ ih =>
     cases k1 with
     | nil => cases he

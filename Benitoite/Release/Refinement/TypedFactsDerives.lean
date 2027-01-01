@@ -77,89 +77,112 @@ theorem VClaims.SubOk.prepend {P : Program} {Γ : Ctx} {Φ : List Pred} {ys : Li
 def VClaim.selfClaims (t : Term) (a : Ty) (cs : List Ty) : List VClaim :=
   ⟨t, a, a⟩ :: cs.map (fun c => ⟨t, a, c⟩)
 
+/-- 部分型の規則の事実: 元の型 `a₀` の事実（`hrec`）と部分型の導出の主張の列から、上の型 `a` の事実を、自己の主張を
+積んだ列の範囲で導く。 -/
+theorem HasTypeVQ.sub_derives {P B store Q C Γ Φ v a₀ a} {vs : List VClaim}
+    (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a₀ a)
+    (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs)
+    (hrec : ∀ r ∈ a₀.assume, Ctx.Derives P B store Q C Γ Φ (r.open (v.toTerm?.getD (.integer 0)))) :
+    ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.open (v.toTerm?.getD (.integer 0))) := by
+  intro p hp
+  obtain ⟨cs, hcs, hq⟩ := hl.assume
+  obtain ⟨ws, hws, hwe⟩ := Ctx.Derives.collect (f := fun r => r.open (v.toTerm?.getD (.integer 0)))
+    hrec
+  let selfs : List VClaim := match v.toTerm? with
+    | some t => VClaim.selfClaims t a₀ cs
+    | none => []
+  have hsubvw : VClaims.SubOk P Γ Φ (vs ++ ws) := hws.2.append hsub
+  have hjust : VClaims.Justified P B C Γ Φ (selfs ++ (vs ++ ws)) := by
+    refine ⟨fun x hx => ?_, ?_⟩
+    · rcases List.mem_append.mp hx with hx | hx
+      · simp only [selfs] at hx
+        split at hx
+        · rename_i t ht
+          simp only [VClaim.selfClaims, List.mem_cons, List.mem_map] at hx
+          rcases hx with rfl | ⟨c, _, rfl⟩ <;> exact hv.toObsTyped ht
+        · cases hx
+      · rcases List.mem_append.mp hx with hx | hx
+        · exact hvs x hx
+        · exact hws.1 x hx
+    · refine hsubvw.prepend fun x hx => ?_
+      simp only [selfs] at hx
+      split at hx
+      · simp only [VClaim.selfClaims, List.mem_cons, List.mem_map] at hx
+        rcases hx with rfl | ⟨c, hc, rfl⟩
+        · exact .refl
+        · exact (hcs c hc).mono_scope (Ctx.scope_mono_claims fun _ hz => List.mem_append_left _ hz)
+      · cases hx
+  have hself : ∀ c ∈ a₀ :: cs, c.claimable = true →
+      (v.toTerm?.getD (.integer 0), c) ∈ VClaim.claims (selfs ++ (vs ++ ws)) := by
+    intro c hc hcl
+    have hsort : ∃ s, a₀.sort? = some s := by
+      simp only [Ty.claimable, Bool.and_eq_true, Option.isSome_iff_exists] at hcl
+      obtain ⟨s, hs⟩ := hcl.2
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact ⟨s, hs⟩
+      · exact ⟨s, (hcs c hc).sort_source hs⟩
+    obtain ⟨s, hs⟩ := hsort
+    obtain ⟨t, ht, _⟩ := hv.observation (sort := s) hs
+    simp only [selfs, ht, Option.getD_some, VClaim.claims, List.map_append, List.mem_append]
+    left
+    simp only [VClaim.selfClaims, List.map_cons, List.map_map, List.mem_cons, List.mem_map, Function.comp_def]
+    rcases List.mem_cons.mp hc with rfl | hc
+    · exact .inl rfl
+    · exact .inr ⟨c, hc, rfl⟩
+  refine ⟨selfs ++ (vs ++ ws), hjust, ?_⟩
+  let ν : ObservationEnv := fun i => match i with
+    | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j)
+  have hb := (hq p hp).bindSorted ν (hv.openSorted (ν := ν) (fun t ht => by simp [ν, ht]) (fun _ => rfl))
+  have hb' := hb.mono_scopeLe (Ctx.scope_extend_withSelf_bind_le (P := P) (Γ := Γ) (vs := vs) (ν := ν)
+    rfl (fun _ => rfl) hself
+    (fun x hx => List.mem_append_right _ (List.mem_append_left _ hx)))
+  apply hb'.cut
+  intro q hq'
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq'
+  rcases List.mem_append.mp hr with hr | hr
+  · exact (hwe r hr).mono_scopeLe
+      (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ (List.mem_append_right _ hz)).closedPart
+  · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
+    change Entails [] _ _ _ (s.lift.open _)
+    rw [Pred.open_lift]
+    exact .hyp hs
+
 /-- 値の型の事実を、正当化した主張の列を足した範囲で導く。 -/
-theorem HasTypeVQ.assume_derives {P B store Q C Γ Φ v a}
+theorem HasTypeVQ.assume {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
     ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.open (v.toTerm?.getD (.integer 0))) := by
   match h with
   | .V_Sub (a := a₀) (vs := vs) hv hl _ _ _ hvs hsub =>
-    intro p hp
-    obtain ⟨cs, hcs, hq⟩ := hl.assume
-    obtain ⟨ws, hws, hwe⟩ := Ctx.Derives.collect (f := fun r => r.open (v.toTerm?.getD (.integer 0)))
-      (fun r hr => hv.assume_derives r hr)
-    let selfs : List VClaim := match v.toTerm? with
-      | some t => VClaim.selfClaims t a₀ cs
-      | none => []
-    have hsubvw : VClaims.SubOk P Γ Φ (vs ++ ws) := hws.2.append hsub
-    have hjust : VClaims.Justified P B C Γ Φ (selfs ++ (vs ++ ws)) := by
-      refine ⟨fun x hx => ?_, ?_⟩
-      · rcases List.mem_append.mp hx with hx | hx
-        · simp only [selfs] at hx
-          split at hx
-          · rename_i t ht
-            simp only [VClaim.selfClaims, List.mem_cons, List.mem_map] at hx
-            rcases hx with rfl | ⟨c, _, rfl⟩ <;> exact hv.toObsTyped ht
-          · cases hx
-        · rcases List.mem_append.mp hx with hx | hx
-          · exact hvs x hx
-          · exact hws.1 x hx
-      · refine hsubvw.prepend fun x hx => ?_
-        simp only [selfs] at hx
-        split at hx
-        · simp only [VClaim.selfClaims, List.mem_cons, List.mem_map] at hx
-          rcases hx with rfl | ⟨c, hc, rfl⟩
-          · exact .refl
-          · exact (hcs c hc).mono_scope (Ctx.scope_mono_claims fun _ hz => List.mem_append_left _ hz)
-        · cases hx
-    have hself : ∀ c ∈ a₀ :: cs, c.claimable = true →
-        (v.toTerm?.getD (.integer 0), c) ∈ VClaim.claims (selfs ++ (vs ++ ws)) := by
-      intro c hc hcl
-      have hsort : ∃ s, a₀.sort? = some s := by
-        simp only [Ty.claimable, Bool.and_eq_true, Option.isSome_iff_exists] at hcl
-        obtain ⟨s, hs⟩ := hcl.2
-        rcases List.mem_cons.mp hc with rfl | hc
-        · exact ⟨s, hs⟩
-        · exact ⟨s, (hcs c hc).sort_source hs⟩
-      obtain ⟨s, hs⟩ := hsort
-      obtain ⟨t, ht, _⟩ := hv.observation (sort := s) hs
-      simp only [selfs, ht, Option.getD_some, VClaim.claims, List.map_append, List.mem_append]
-      left
-      simp only [VClaim.selfClaims, List.map_cons, List.map_map, List.mem_cons, List.mem_map, Function.comp_def]
-      rcases List.mem_cons.mp hc with rfl | hc
-      · exact .inl rfl
-      · exact .inr ⟨c, hc, rfl⟩
-    refine ⟨selfs ++ (vs ++ ws), hjust, ?_⟩
-    let ν : ObservationEnv := fun i => match i with
-      | 0 => some (v.toTerm?.getD (.integer 0)) | j+1 => some (.var j)
-    have hb := (hq p hp).bindSorted ν (hv.openSorted (ν := ν) (fun t ht => by simp [ν, ht]) (fun _ => rfl))
-    have hb' := hb.mono_scopeLe (Ctx.scope_extend_withSelf_bind_le (P := P) (Γ := Γ) (vs := vs) (ν := ν)
-      rfl (fun _ => rfl) hself
-      (fun x hx => List.mem_append_right _ (List.mem_append_left _ hx)))
-    apply hb'.cut
-    intro q hq'
-    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq'
-    rcases List.mem_append.mp hr with hr | hr
-    · exact (hwe r hr).mono_scopeLe
-        (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ (List.mem_append_right _ hz)).closedPart
-    · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-      change Entails [] _ _ _ (s.lift.open _)
-      rw [Pred.open_lift]
-      exact .hyp hs
+    exact hv.sub_derives hl hvs hsub hv.assume
   | .V_Refine hv hsort ht _ _ he _ _ hvs hsub =>
     intro p hp
     rw [Ty.assume_refined hsort.ordinary] at hp
     rcases List.mem_append.mp hp with hp | hp
-    · exact hv.assume_derives p hp
+    · exact hv.assume p hp
     · simp only [ht, Option.getD_some]
       refine ⟨_, ⟨hvs, hsub⟩, Entails.conjuncts he _ ?_⟩
       rw [Pred.open, Pred.conjuncts_bind]
       exact List.mem_map.mpr ⟨p, hp, rfl⟩
   | .V_Normal hv =>
-    simpa only [Ty.assume_norm] using hv.assume_derives
-  | h => exact fun p hp => Ctx.Derives.of_entails (h.assume p hp)
+    simpa only [Ty.assume_norm] using hv.assume
+  | .V_Var hg _ =>
+    intro p hp
+    exact .of_entails (.hyp (List.mem_append_left _ (Ctx.mem_facts.mpr ⟨_, _, p, hg, hp, rfl⟩)))
+  | .V_Const (c := c) hc =>
+    cases c <;> try (simpa only [Val.toTerm?, Pred.openOptional_some, Option.getD_some] using
+      fun p hp => Ctx.Derives.of_entails (hc.represented.assume (Γ.facts ++ Φ) p hp))
+    all_goals intro p hp; cases hp
+  | .V_DependentLam .. | .V_Closure .. | .V_Lam _ _ _ _ _ | .V_List _ _ _ _ => intro p hp; cases hp
+  | .V_Con _ _ _ _ _ _ | .V_Super _ _ _ _ | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _ => intro p hp; cases hp
+  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
+  | .V_Map _ _ _ _ _ _ | .V_Set _ _ _
+  | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => intro p hp; cases hp
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
+      .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => intro p hp; cases hp
+  | .V_AtError hs => rw [hs.errorType_eq]; intro p hp; cases hp
 
 /-- 値の型の事実を、値の項が無い場合を含めて（`Pred.openOptional`）、正当化した主張の列を足した範囲で導く。 -/
-theorem HasTypeVQ.assume_optional_derives {P B store Q C Γ Φ v a}
+theorem HasTypeVQ.assume_optional {P B store Q C Γ Φ v a}
     (h : HasTypeVQ P B store Q C Γ Φ v a) :
     ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.openOptional v.toTerm?) := by
   match h with
@@ -167,7 +190,7 @@ theorem HasTypeVQ.assume_optional_derives {P B store Q C Γ Φ v a}
     intro p hp
     obtain ⟨cs, hcs, hq⟩ := hl.assume
     obtain ⟨ws, hws, hwe⟩ := Ctx.Derives.collect (f := fun r => r.openOptional v.toTerm?)
-      (fun r hr => hv.assume_optional_derives r hr)
+      (fun r hr => hv.assume_optional r hr)
     let selfs : List VClaim := match v.toTerm? with
       | some t => VClaim.selfClaims t a₀ cs
       | none => []
@@ -232,13 +255,30 @@ theorem HasTypeVQ.assume_optional_derives {P B store Q C Γ Φ v a}
     intro p hp
     rw [Ty.assume_refined hsort.ordinary] at hp
     rcases List.mem_append.mp hp with hp | hp
-    · exact hv.assume_optional_derives p hp
+    · exact hv.assume_optional p hp
     · simp only [ht, Pred.openOptional_some]
       refine ⟨_, ⟨hvs, hsub⟩, Entails.conjuncts he _ ?_⟩
       rw [Pred.open, Pred.conjuncts_bind]
       exact List.mem_map.mpr ⟨p, hp, rfl⟩
   | .V_Normal hv =>
-    simpa only [Ty.assume_norm] using hv.assume_optional_derives
-  | h => exact fun p hp => Ctx.Derives.of_entails (h.assume_optional p hp)
+    simpa only [Ty.assume_norm] using hv.assume_optional
+  | .V_Var hg _ =>
+    intro p hp
+    exact .of_entails (.hyp (List.mem_append_left _ (Ctx.mem_facts.mpr ⟨_, _, p, hg, hp, rfl⟩)))
+  | .V_Const hc => exact fun p hp => Ctx.Derives.of_entails (hc.represented.assume _ p hp)
+  | .V_DependentLam .. | .V_Closure .. | .V_Lam _ _ _ _ _ | .V_List _ _ _ _ => intro p hp; cases hp
+  | .V_Con _ _ _ _ _ _ | .V_Super _ _ _ _ | .V_Raise .. | .V_LocRef _ _ | .V_LocLazy _ _ | .V_Bytes _ => intro p hp; cases hp
+  | .V_Fun _ _ _ _ _ | .V_Prim _ _ _ _ _ | .V_Op _ _ _ _ _ | .V_OpR _ _ _ _ _ | .V_Dict _ _ _ _ _ _ _ _ _
+  | .V_Map _ _ _ _ _ _ | .V_Set _ _ _
+  | .V_ExternalRef _ _ _ _ | .V_ExternalHandle _ _ _ _ _ _ _ => intro p hp; cases hp
+  | .V_PathBases _ | .V_ScopePattern _ _ _ | .V_Checked _ _ _ _ _ |
+      .V_CheckedRequest _ _ _ _ _ _ _ | .V_CheckedAt _ _ => intro p hp; cases hp
+  | .V_AtError hs => rw [hs.errorType_eq]; intro p hp; cases hp
+
+/-- 値の型の担い手の事実（`Ty.carrierFacts`）を、正当化した主張の列を足した範囲で導く。 -/
+theorem HasTypeVQ.carrierFacts {P B store Q C Γ Φ v a}
+    (h : HasTypeVQ P B store Q C Γ Φ v a) :
+    ∀ p ∈ a.carrierFacts, Ctx.Derives P B store Q C Γ Φ (p.open (v.toTerm?.getD (.integer 0))) :=
+  fun p hp => h.assume p (Ty.carrierFacts_subset_assume a p hp)
 
 end Benitoite.Release.Refinement

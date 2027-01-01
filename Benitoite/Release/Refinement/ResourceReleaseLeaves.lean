@@ -246,7 +246,7 @@ theorem ContTy.release_resource {P B σ Ψ R e k a b Eb Re v}
   generalize hh : (.release v :: k) = frames at h
   induction h with
   | K_Release hv _ hr _ _ => cases hh; exact ⟨_, hv, hr⟩
-  | K_Sub _ _ ih => exact ih hh
+  | K_Sub _ _ _ _ ih => exact ih hh
   | _ => cases hh
 
 /-- 通常資源の関係を持つ表では、解放の枠の値は成功と全ての失敗の結果で関係を満たす。 -/

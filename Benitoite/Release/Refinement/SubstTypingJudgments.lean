@@ -28,7 +28,7 @@ mutual
     | .V_Var hi ho => exact ht _ _ hi ho
     | .V_Const hc => rw [substTyValues, Const.type_bind_values]; exact .V_Const hc
     | .V_Lam (ps := ps) (r := r) hn hw hs hb hd =>
-      apply HasTypeVQ.subst_lam (Φ := []) hw hs (ht.transport (by simp)) hd ht.declaration
+      apply HasTypeVQ.subst_lam (Φ := []) hw hs ht.core hd ht.declaration
       have hb' := subst_comp (hσranges := by subst_ranges) (L' := []) hb hA hT hstore.hide (upLocalSubst ps.length ρ)
         (by
           have hh := (ht.hide_substOk (Φ := Φ) hA hstore (hideBuilders store)

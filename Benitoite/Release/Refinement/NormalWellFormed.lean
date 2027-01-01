@@ -111,6 +111,21 @@ theorem Pred.wf_conjuncts {p : Pred} {nv} (h : p.WF nv) : ∀ q ∈ p.conjuncts,
     · exact Pred.wf_conjuncts h.2 r hr
   | _ => intro q hq; cases List.mem_singleton.mp hq; exact h
 
+/-- 整形式の型の最上位の篩の連言は、自己の分だけ多い値の変数で整形式である。 -/
+theorem Ty.refinementPredicates_wf {nr nt : Nat} : (a : Ty) → {nv : Nat} → a.WF nr nt nv →
+    ∀ q ∈ a.refinementPredicates, q.WF (nv + 1)
+  | .refined a p, _, h, q, hq => by
+    simp only [Ty.refinementPredicates, List.mem_append] at hq
+    rcases hq with hq | hq
+    · exact Ty.refinementPredicates_wf a h.1 q hq
+    · exact Pred.wf_conjuncts h.2.1 q hq
+  | .base _, _, _, _, hq | .opaque .., _, _, _, hq | .data .., _, _, _, hq | .list _, _, _, _, hq
+  | .fn .., _, _, _, hq | .tvar _, _, _, _, hq | .reference _, _, _, _, hq | .lazy _, _, _, _, hq
+  | .cont .., _, _, _, hq | .map .., _, _, _, hq | .set _, _, _, _, hq | .bytes, _, _, _, hq
+  | .dict .., _, _, _, hq | .tapp .., _, _, _, hq | .ctor _, _, _, _, hq | .dependentFn _, _, _, _, hq
+  | .external .., _, _, _, hq | .scoped .., _, _, _, hq | .pathBases, _, _, _, hq | .scopePattern _, _, _, _, hq => by
+    simp [Ty.refinementPredicates] at hq
+
 theorem Pred.wf_ofConjuncts {ps : List Pred} {nv} (h : ∀ p ∈ ps, p.WF nv) :
     (Pred.ofConjuncts ps).WF nv := by
   induction ps with

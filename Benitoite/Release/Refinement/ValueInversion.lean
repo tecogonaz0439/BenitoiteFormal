@@ -1,5 +1,6 @@
 import Benitoite.Release.Refinement.ValueFacts
 import Benitoite.Release.Refinement.TypedMeaningExamples
+import Benitoite.Release.Refinement.ScopedLeCore
 
 /-! # 値の芯と値に固有の篩の事実の逆転 -/
 namespace Benitoite.Release.Refinement
@@ -20,17 +21,17 @@ private theorem core_le {P Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
 theorem HasTypeVQ.inv_var {P B Ψ Q C Γ Φ v T i}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .var i) :
     ∃ a b, Γ[i]? = some (some a) ∧ a.Ordinary ∧
-      T.norm.core = b ∧ Ty.LeQ P [] .empty Γ Φ a.norm.core b := by
+      T.norm.core = b ∧ Ty.ScopedLe P B C Γ Φ a.norm.core b := by
   match h with
   | .V_Var hi ho => cases hv; exact ⟨_,_,hi,ho,rfl,.refl⟩
   | .V_Normal h =>
     obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var hv
     exact ⟨a,b,hi,ho,by simpa only [Ty.norm_idem] using ht,le⟩
-  | .V_Sub h hl .. =>
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var hv
     refine ⟨a,T.norm.core,hi,ho,rfl,.trans le ?_⟩
     rw [←ht]
-    exact core_le hl.stripScope_nil
+    exact ⟨_, ⟨hvs, hsub⟩, core_le hl⟩
   | .V_Refine h .. =>
     obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var hv
     exact ⟨a,b,hi,ho,by simpa only [Ty.refined_norm_core] using ht,le⟩
@@ -51,18 +52,18 @@ theorem HasTypeVQ.inv_fnRef_ranges {P B Ψ Q C Γ Φ T f ts es ranges v}
       (Admissible B C Γ.length (TypeCtx.constraints d.tparams) d.neffs
           (Qsig d.params d.ret d.eff) Q ts es d.eff) ∧
       (SignatureInstance P C Γ (d.instTel rs) (TypeCtx.kinds d.tparams) ts es) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel (d.instTel rs) ts es) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel (d.instTel rs) ts es) u := by
   match h with
   | .V_Fun h0 h1 hr h2 h3 => cases hv; exact ⟨_, _, _, rfl, hr, h0, h1, h2, h3, rfl, .refl⟩
   | .V_Normal (a := T0) h =>
     obtain ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩ := h.inv_fnRef_ranges hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨d, w, rs, hrs, hr, h0, h1, h2, h3, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨d, w, rs, hrs, hr, h0, h1, h2, h3, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩ := h.inv_fnRef_ranges hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨d, w, rs, hrs, hr, h0, h1, h2, h3, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨d, w, rs, hrs, hr, h0, h1, h2, h3, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩ := h.inv_fnRef_ranges hv
     exact ⟨d, u, rs, hrs, hr, h0, h1, h2, h3, hu, rel⟩
@@ -82,7 +83,7 @@ theorem HasTypeVQ.inv_fnRef {P B Ψ Q C Γ Φ T f ts es v}
       (Admissible B C Γ.length (TypeCtx.constraints d.tparams) d.neffs
           (Qsig d.params d.ret d.eff) Q ts es d.eff) ∧
       (SignatureInstance P C Γ d.tel (TypeCtx.kinds d.tparams) ts es) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel d.tel ts es) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel d.tel ts es) u := by
   obtain ⟨d,u,rs,hrs,_,hd,hn,ha,hi,hu,hl⟩ := h.inv_fnRef_ranges hv
   have hempty : rs = [] := by simpa only [List.map_eq_nil_iff] using hrs.symm
   subst rs
@@ -97,7 +98,7 @@ theorem HasTypeVQ.inv_prim {P B Ψ Q C Γ Φ T b ts es rs v}
       (NamesWF s.names s.params) ∧
       (PrimitiveAdmissible C Γ.length s Q ts es) ∧
       (SignatureInstance P C Γ (Tel.instR rs s.tel) (TypeCtx.kinds s.tparams) ts es) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel (Tel.instR rs s.tel) ts es) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel (Tel.instR rs s.tel) ts es) u := by
   match h with
   | .V_Prim (rs := args) h0 h1 h2 h3 h4 =>
     obtain ⟨rfl,rfl,rfl,he⟩ := Val.prim.inj hv
@@ -108,11 +109,11 @@ theorem HasTypeVQ.inv_prim {P B Ψ Q C Γ Φ T b ts es rs v}
     obtain ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_prim hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨d, w, h0, h1, h2, h3, h4, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨d, w, h0, h1, h2, h3, h4, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_prim hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨d, w, h0, h1, h2, h3, h4, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨d, w, h0, h1, h2, h3, h4, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_prim hv
     exact ⟨d, u, h0, h1, h2, h3, h4, hu, rel⟩
@@ -147,7 +148,7 @@ theorem HasTypeVQ.inv_op {P B Ψ Q C Γ Φ T o ts v}
       (NamesWF od.names od.params) ∧
       (SatAll B C ts od.tparams) ∧
       (SignatureInstance P C Γ od.tel (List.replicate od.tparams.length .value) ts []) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel od.tel ts []) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel od.tel ts []) u := by
   match h with
   | .V_Op h0 h1 h2 h3 hkr => cases hv; exact ⟨_, _, h0, h1, h2, h3, rfl, .refl⟩
   | .V_OpR .. => cases hv
@@ -155,11 +156,11 @@ theorem HasTypeVQ.inv_op {P B Ψ Q C Γ Φ T o ts v}
     obtain ⟨x0, u, h0, h1, h2, h3, hu, rel⟩ := h.inv_op hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, w, h0, h1, h2, h3, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨x0, w, h0, h1, h2, h3, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨x0, u, h0, h1, h2, h3, hu, rel⟩ := h.inv_op hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, w, h0, h1, h2, h3, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨x0, w, h0, h1, h2, h3, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨x0, u, h0, h1, h2, h3, hu, rel⟩ := h.inv_op hv
     exact ⟨x0, u, h0, h1, h2, h3, hu, rel⟩
@@ -189,7 +190,7 @@ theorem HasTypeVQ.inv_op_ranges {P B Ψ Q C Γ Φ T o ts rs v}
       (rs ≠ [] → RangesFit rs od.rkinds) ∧
       (SatAll B C ts od.tparams) ∧
       (SignatureInstance P C Γ (od.instTel rs) (List.replicate od.tparams.length .value) ts []) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (instantiatedTel (od.instTel rs) ts []) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (instantiatedTel (od.instTel rs) ts []) u := by
   match h with
   | .V_Op h0 h1 h2 h3 hkr =>
     cases rs with
@@ -207,11 +208,11 @@ theorem HasTypeVQ.inv_op_ranges {P B Ψ Q C Γ Φ T o ts rs v}
     obtain ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩ := h.inv_op_ranges hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, w, h0, h1, hf, h2, h3, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨x0, w, h0, h1, hf, h2, h3, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩ := h.inv_op_ranges hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, w, h0, h1, hf, h2, h3, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨x0, w, h0, h1, hf, h2, h3, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩ := h.inv_op_ranges hv
     exact ⟨x0, u, h0, h1, hf, h2, h3, hu, rel⟩
@@ -232,18 +233,18 @@ theorem HasTypeVQ.inv_lam {P B Ψ Q C Γ Φ T ns ps body v}
       (HasTypeCQ P B (hideBuilders Ψ) Q C (bindParams (hideConts Γ) ps) (liftMany ps.length Φ)
           (some (r.shiftV ps.length 0)) body (r.shiftV ps.length 0) (Eff.shiftV ps.length 0 ε) []) ∧
       (Ty.Declared P C Γ (.fn ns ps r ε)) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (Ty.toTel ns ps r ε) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (Ty.toTel ns ps r ε) u := by
   match h with
   | .V_Lam h0 h1 h2 h3 h4 => cases hv; exact ⟨_, _, _, h0, h1, h2, h3, h4, rfl, .refl⟩
   | .V_Normal (a := T0) h =>
     obtain ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_lam hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, x1, w, h0, h1, h2, h3, h4, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨x0, x1, w, h0, h1, h2, h3, h4, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_lam hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨x0, x1, w, h0, h1, h2, h3, h4, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨x0, x1, w, h0, h1, h2, h3, h4, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩ := h.inv_lam hv
     exact ⟨x0, x1, u, h0, h1, h2, h3, h4, hu, rel⟩
@@ -260,18 +261,18 @@ theorem HasTypeVQ.inv_dependentLam {P B Ψ Q C Γ Φ T t body v}
     ∃ u,
       (Ty.Annotation P C Γ (.dependentFn t)) ∧
       (TelBodyTy P B (hideBuilders Ψ) Q C (hideConts Γ) Φ t body) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ t u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ t u := by
   match h with
   | .V_DependentLam h0 h1 => cases hv; exact ⟨_, h0, h1, rfl, .refl⟩
   | .V_Normal (a := T0) h =>
     obtain ⟨u, h0, h1, hu, rel⟩ := h.inv_dependentLam hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨w, h0, h1, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨w, h0, h1, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨u, h0, h1, hu, rel⟩ := h.inv_dependentLam hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨w, h0, h1, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨w, h0, h1, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨u, h0, h1, hu, rel⟩ := h.inv_dependentLam hv
     exact ⟨u, h0, h1, hu, rel⟩
@@ -290,18 +291,18 @@ theorem HasTypeVQ.inv_raise {P B Ψ Q C Γ Φ T t e v}
       (Ordinary t) ∧
       (Ordinary e) ∧
       (t.HasKind P (TypeCtx.kinds C) .value) ∧
-      T.fnCore = some u ∧ TelClosure P [] .empty Γ Φ (Ty.toTel ["error"] [e] t (Eff.singleFail e)) u := by
+      T.fnCore = some u ∧ TelClosure.Scoped P B C Γ Φ (Ty.toTel ["error"] [e] t (Eff.singleFail e)) u := by
   match h with
   | .V_Raise h0 h1 h2 h3 => cases hv; exact ⟨_, h0, h1, h2, h3, rfl, .refl⟩
   | .V_Normal (a := T0) h =>
     obtain ⟨u, h0, h1, h2, h3, hu, rel⟩ := h.inv_raise hv
     have hl : Ty.LeQ P [] .empty Γ Φ T0 T0.norm := .convert (Ty.norm_idem T0).symm
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨w, h0, h1, h2, h3, hw, rel.trans step⟩
-  | .V_Sub h hl .. =>
+    exact ⟨w, h0, h1, h2, h3, hw, rel.trans_closure step⟩
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨u, h0, h1, h2, h3, hu, rel⟩ := h.inv_raise hv
     obtain ⟨w, hw, step⟩ := hl.fnCore hu
-    exact ⟨w, h0, h1, h2, h3, hw, rel.trans step.stripScope_nil⟩
+    exact ⟨w, h0, h1, h2, h3, hw, rel.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Refine h .. =>
     obtain ⟨u, h0, h1, h2, h3, hu, rel⟩ := h.inv_raise hv
     exact ⟨u, h0, h1, h2, h3, hu, rel⟩
@@ -452,20 +453,20 @@ private theorem list_core {a b : Ty} (h : a.listCore = some b) : a.core = .list 
 theorem HasTypeVQ.inv_list_core {P B Ψ Q C Γ Φ v T vs}
     (h : HasTypeVQ P B Ψ Q C Γ Φ v T) (hv : v = .list vs) :
     ∃ a b, HasTypeEachQ P B Ψ Q C Γ Φ vs a ∧ Ty.Annotation P C Γ a ∧
-      T.norm.core = .list b ∧ Ty.LeQ P [] .empty Γ Φ a b := by
+      T.norm.core = .list b ∧ Ty.ScopedLe P B C Γ Φ a b := by
   match h with
   | .V_List hs hw hsort hd =>
     cases hv
-    exact ⟨_,_,hs,⟨hw,hsort,hd⟩,rfl,.convert (Ty.norm_idem _).symm⟩
+    exact ⟨_,_,hs,⟨hw,hsort,hd⟩,rfl,.ofLe (.convert (Ty.norm_idem _).symm)⟩
   | .V_Normal h =>
     obtain ⟨a,b,hs,ha,ht,le⟩ := h.inv_list_core hv
     exact ⟨a,b,hs,ha,by simpa only [Ty.norm_idem] using ht,le⟩
-  | .V_Sub h hl .. =>
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨a,b,hs,ha,ht,le⟩ := h.inv_list_core hv
     have hc : _ := congrArg Ty.listCore ht
     simp only [Ty.listCore_core,Ty.listCore] at hc
     obtain ⟨c,hc,hbc⟩ := hl.norm.listCore hc
-    exact ⟨a,c,hs,ha,list_core hc,.trans le hbc.stripScope_nil⟩
+    exact ⟨a,c,hs,ha,list_core hc,.trans le ⟨_, ⟨hvs, hsub⟩, hbc⟩⟩
   | .V_Refine h .. =>
     obtain ⟨a,b,hs,ha,ht,le⟩ := h.inv_list_core hv
     exact ⟨a,b,hs,ha,by simpa only [Ty.refined_norm_core] using ht,le⟩
@@ -482,7 +483,12 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     monthType.norm.core = .base .integer ∧
     ∀ p ∈ monthType.assume, Entails [] .empty [] [] (p.open (.integer 5)) := by
   have h := TypedMeaningExamples.month_typed P B Ψ
-  exact ⟨(h.inv_const rfl).1,(h.inv_const rfl).2,h.facts rfl⟩
+  refine ⟨(h.inv_const rfl).1,(h.inv_const rfl).2,?_⟩
+  intro p hp
+  simp only [monthType, monthPredicate, Ty.assume, Ty.core, Ty.carrierFacts, integerBounds,
+    Ty.refinementPredicates, Pred.conjuncts, List.cons_append, List.nil_append, List.mem_cons,
+    List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl <;> exact .integer_le (by decide)
 
 namespace ValueInversionExamples
 
@@ -497,7 +503,8 @@ private theorem whole_type_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) 
   have mem : Pred.le (.integer 1) (.var 0) ∈ monthType.assume := by
     simp [monthType,monthPredicate,Ty.assume,Ty.core,Ty.carrierFacts,
       Ty.refinementPredicates,Pred.conjuncts]
-  have unsound := Entails.sound_nil (ι := SymbolModel.empty) (z.subtype_facts le rfl _ mem) (fun _ => none) (by simp [Ctx.facts])
+  have unsound := (z.subtype_facts (.ofLe le) rfl _ mem).elim fun _ h =>
+    Entails.sound_nil (ι := SymbolModel.empty) h.2 (fun _ => none) (by simp [Ctx.facts])
   revert unsound
   decide
 
@@ -517,15 +524,28 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     .V_Var rfl (by intro b t e h; cases h)
   have typed := HasTypeVQ.V_Refine₀ (p := Pred.truth) raw rfl rfl trivial trivial
     Entails.truth trivial trivial
-  exact typed.inv_var rfl
+  obtain ⟨a,b,hi,ho,hb,_⟩ := typed.inv_var rfl
+  cases Option.some.inj (Option.some.inj hi)
+  subst b
+  exact ⟨_,_,rfl,ho,rfl,.convert (by simp [Ty.norm,Ty.core])⟩
 
 /-- 観測不能な子を含む非空列でも、要素と列全体の篩を混同しない。 -/
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ∃ a b, HasTypeEachQ P B Ψ Qempty [] [] []
       (List.replicate 1 unobservableFunction) a ∧ Ty.Annotation P [] [] a ∧
       (nonemptyType unobservableFunctionType).norm.core = .list b ∧ Ty.LeQ P [] .empty [] [] a b := by
-  obtain ⟨typed,_⟩ := unobservable_length_coverage P B Ψ 1 (by decide)
-  exact typed.inv_list_core rfl
+  have ha : Ty.Annotation P [] [] (.list unobservableFunctionType) := by
+    refine ⟨?_,?_,?_⟩ <;> simp [unobservableFunctionType,Ty.WF,Ty.Sorted,Ty.Declared,Ty.WFList,sortedTys,
+      declaredTys,NamesWF,Eff.WF,Eff.Canonical,Eff.empty,Eff.norm,Eff.atoms,sortedEff,declaredEff,rowFails]
+  have hv : HasTypeVQ P B Ψ Qempty [] [] [] unobservableFunction unobservableFunctionType := by
+    apply HasTypeVQ.V_Lam (by simp [NamesWF]) ha.wf ha.sorted _ ha.declared
+    exact .C_Return (.V_Const (by trivial))
+  have hx : Ty.Annotation P [] [] unobservableFunctionType := by
+    refine ⟨?_,?_,?_⟩ <;> simp [unobservableFunctionType,Ty.WF,Ty.Sorted,Ty.Declared,Ty.WFList,sortedTys,
+      declaredTys,NamesWF,Eff.WF,Eff.Canonical,Eff.empty,Eff.norm,Eff.atoms,sortedEff,declaredEff,rowFails]
+  exact ⟨_,unobservableFunctionType.norm,.cons hv .nil,hx,
+    by simp [nonemptyType,Ty.norm,Ty.core],
+    .convert (Ty.norm_idem _).symm⟩
 
 end ValueInversionExamples
 

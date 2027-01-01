@@ -462,12 +462,12 @@ example (B : Builtins) (Ψ : StoreTy) (σ : PathEnv) :
     externalWF pair_lookup (pair_admissible B []) (pair_instance [])
   have args := pair_arguments B Ψ [] one two (one_typed B Ψ []) (two_typed B Ψ [])
   rw [pair_bind] at args
-  obtain ⟨d,b,g,found,_,_,original,le,_⟩ :=
+  obtain ⟨d,b,g,found,_,_,original,⟨_,_,le⟩,_⟩ :=
     ExternalSurface.ref_arguments (by intro i a h; cases h) typed rfl args
   obtain ⟨store,_,_,_,d',result,effects,_,_,found',_,_,_,inputs,_,_⟩ :=
     StateTyE.externalRef_contract_inputs wellFormed wellTyped core (applyStart_typed σ) apply_view
   cases Option.some.inj (lookup.symm.trans found')
-  exact ⟨⟨d,b,g,found,original,le⟩,⟨store,result,effects,inputs⟩⟩
+  exact ⟨⟨d,b,g,found,original,le.stripScope_nil⟩,⟨store,result,effects,inputs⟩⟩
 
 /-- 偽造を断る境界: 同じ表の外部型について、ハンドルの直接構築、表現を読むパターン、構成子値からの変換を拒否する。 -/
 example (B : Builtins) (Ψ : StoreTy) (h : ExternalHandle) (c : ConName) (ps : List Pat) (vs : List Val) :

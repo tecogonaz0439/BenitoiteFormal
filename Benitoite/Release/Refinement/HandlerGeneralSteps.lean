@@ -39,14 +39,14 @@ theorem HandlerGeneral.empty_sub (e : Eff) : Eff.Sub Eff.empty e := by
 
 theorem HandlerGeneral.handler_tail {P B σ Ψ R e k a b Eb Re cap cs}
     (h : ContTy P B σ Ψ R e (.handleF cap cs :: k) a b Eb Re) :
-    ∃ t et, Ty.LeQ P [] .empty [] [] a t ∧ ContTy P B σ Ψ R et k t b Eb Re := by
+    ∃ t et, Ty.ScopedLe P B [] [] [] a t ∧ ContTy P B σ Ψ R et k t b Eb Re := by
   generalize he : (.handleF cap cs :: k) = frames at h
   induction h with
-  | K_Handle ht _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.refl,ht⟩
-  | K_Handle_Fail ht _ _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.refl,ht⟩
-  | K_Sub _ hl ih =>
+  | K_Handle ht _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.ofLe .refl,ht⟩
+  | K_Handle_Fail ht _ _ _ _ _ _ _ _ _ _ _ _ _ => cases he; exact ⟨_,_,.ofLe .refl,ht⟩
+  | K_Sub _ hl hvs hsub ih =>
     obtain ⟨t,et,hle,ht⟩ := ih he
-    exact ⟨t,et,.trans hl hle,ht⟩
+    exact ⟨t,et,(Ty.ScopedLe.intro hl hvs hsub).trans hle,ht⟩
   | _ => cases he
 
 private theorem union_left_sub (e f : Eff) : Eff.Sub e (Eff.union e f) :=
@@ -92,10 +92,9 @@ theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
         using hsub.bind (valEnv cap.env)
     have hclosedcov : Eff.Covers [] [] e (cap.closeEff ec) :=
       he.covers.trans (by rw [←hee]; exact hcov.bind (valEnv cap.env))
-    have hle' := hle.bind (valEnv cap.env) hcap.transport (ScopeLe.refl _)
-    change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
+    have hle' := hcap.closeLe hB.values hle
     rw [ha] at hle'
-    have hcont := ContTy.K_Handle (.K_Sub₀ hk hle') hclosedcov hclosedsub hchide
+    have hcont := ContTy.K_Handle (.K_SubS hk hle') hclosedcov hclosedsub hchide
       (clauses_hide_empty hcs) hR rfl rfl rfl hu hopen hr
       (show Frame.Adequate σ (.handleF cap h0) from ⟨had.1,had.2.2⟩)
     exact ⟨Ψ,R,cap.closeTy t,b,cap.closeEff eb,cap.closeEff eb,hs,hbody',
@@ -120,10 +119,9 @@ theorem StateTyR.handle_step {P B σ Eb A q k μ m cs}
       apply he.covers.trans
       rw [←hee]
       simpa only [Capture.closeEff,←substEffValues_eq_bind,substEffValues_union] using hcov.bind (valEnv cap.env)
-    have hle' := hle.bind (valEnv cap.env) hcap.transport (ScopeLe.refl _)
-    change Ty.LeQ P [] .empty [] [] (cap.closeTy t) (cap.closeTy as) at hle'
+    have hle' := hcap.closeLe hB.values hle
     rw [ha] at hle'
-    have hcont := ContTy.K_Handle_Fail (.K_Sub₀ hk hle')
+    have hcont := ContTy.K_Handle_Fail (.K_SubS hk hle')
       (hclosedcov.trans (union_left_sub _ _).covers) (hn.subst_values cap.env) hchide
       (failure_hide_empty hcs) hR rfl rfl rfl hr
       (hclosedcov.trans (union_right_sub _ _).covers)

@@ -144,11 +144,11 @@ private theorem value_key {P B Ψ Q a v} (table : Table P B) (valid : P.Variance
       simpa only [Benitoite.Release.satB,TParam.keyC,ite_true,carrier_norm] using
         (show Benitoite.Release.satisfiesB S [] true (carrier b) = true from (by simpa only [ht,carrier,Benitoite.Release.satisfiesB] using sc))
     have shape := slots_from_members xs η (fun w hw => value_key table valid
-      (.V_Sub₀ (each.member hw) le ba.wf ba.sorted ba.declared) bsat η)
+      (.V_SubS (each.member hw) le ba.wf ba.sorted ba.declared) bsat η)
     exact ⟨_,_,rfl,closed_observed_term typed rfl (core_sort ht rfl),rfl,.list shape⟩
   | data d us =>
     rcases typed.canonical_data ht with ⟨c,ts,xs,rfl⟩ | ⟨detail,rfl⟩
-    · obtain ⟨cd,hc,hn,hkind,_,fields,us',he,rel⟩ := typed.inv_con rfl
+    · obtain ⟨cd,hc,hn,hkind,_,fields,us',he,_,_,rel⟩ := typed.inv_con rfl
       have same := Ty.data.inj (he.symm.trans ht)
       cases same.1
       cases same.2
@@ -194,7 +194,7 @@ private theorem value_key {P B Ψ Q a v} (table : Table P B) (valid : P.Variance
           exact pair.2))
     have hk := slots_from_members ks η (fun w hw => value_key table valid (keys.member hw) ksat η)
     have hv := slots_from_members vs η (fun w hw => value_key table valid
-      (.V_Sub₀ (values.member hw) le ba.wf ba.sorted ba.declared) bsat η)
+      (.V_SubS (values.member hw) le ba.wf ba.sorted ba.declared) bsat η)
     have len : (observeSlots η (Val.toTermSlots ks)).length = (observeSlots η (Val.toTermSlots vs)).length := by
       simpa only [observeSlots_length,Val.toTermSlots_eq_map,List.length_map] using lengths
     exact ⟨_,_,rfl,closed_observed_term typed rfl (core_sort ht rfl),rfl,.map (pairs_from_slots hk hv len)⟩

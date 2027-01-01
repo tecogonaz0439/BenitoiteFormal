@@ -159,7 +159,7 @@ theorem constructor_values {P B Ψ Q C Γ Φ c tys vs cd ts}
     (hc : P.cons c = some cd) :
     HasTypeVsQ P B Ψ Q C Γ Φ vs (cd.args.map (Ty.subst ts [])) := by
   have ha := observable_annotation hv hΓ ⟨.data,rfl⟩
-  obtain ⟨cd',hc',hn,hk,_,hs,us,he,hr⟩ := hv.inv_con rfl
+  obtain ⟨cd',hc',hn,hk,_,hs,us,he,_,_,hr⟩ := hv.inv_con rfl
   have eq := Option.some.inj (hc'.symm.trans hc)
   subst cd'
   have hu : us = Ty.normTys ts := (Ty.data.inj he).2.symm
@@ -210,7 +210,7 @@ theorem list_elements {P B Ψ Q C Γ Φ vs} {a : Ty}
   obtain ⟨b,hb,c,hc,hl⟩ := h.inv_list rfl
   have he : c = a.norm := (Option.some.inj hc).symm
   subst c
-  exact ⟨each_of_mem (fun v hv => .V_Sub₀ (hb.member hv) hl han.wf han.sorted han.declared),han⟩
+  exact ⟨each_of_mem (fun v hv => .V_SubS (hb.member hv) hl han.wf han.sorted han.declared),han⟩
 
 theorem values_append {P B Ψ Q C Γ Φ vs ws as bs}
     (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) (k : HasTypeVsQ P B Ψ Q C Γ Φ ws bs) :

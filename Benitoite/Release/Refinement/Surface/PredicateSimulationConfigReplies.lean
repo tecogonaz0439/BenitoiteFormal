@@ -717,7 +717,7 @@ private theorem ContTy.release_value {P B σ Ψ R e k a b Eb Re v}
   generalize same : (Frame.release v :: k) = frames at h
   induction h with
   | K_Release typed _ _ _ _ => cases same; exact ⟨_, typed⟩
-  | K_Sub _ _ ih => exact ih same
+  | K_Sub _ _ _ _ ih => exact ih same
   | _ => cases same
 
 /-- 解放の枠の資源値の型付けを、計算の実行の状態の型付けから取り出す。 -/

@@ -268,21 +268,21 @@ theorem checkMatch_unreachable_runtime_of_arms
 /-- 照合の計算の型付け（`C_Match`）から照合の型 a を取り出した系。`SlotsOk` は腕の型付けから導く。 -/
 theorem checkMatchWithView_unreachable_runtime_of_C_Match
     {P : Program} {B : Builtins} {Ψ Q C Γ Φ R b e L v arms}
-    (ctors : DataName → List ConName) (view : CoverageView)
+    (hA : Builtins.ValueAssumptions P B) (ctors : DataName → List ConName) (view : CoverageView)
     (ht : HasTypeCQ P B Ψ Q C Γ Φ R (.match v arms) b e L) (hc : CtorsComplete P ctors) :
     ∃ a, HasTypeVQ P B Ψ Q C Γ Φ v a ∧ ∀ i j, (i, j) ∈ (checkMatchWithView P ctors view a arms).unreachable →
       ∀ w, Inhabits P a w → ¬ RuntimeSelected arms i j w := by
-  obtain ⟨a, obs, hv, _, ha, _⟩ := ht.match_arms rfl
+  obtain ⟨a, obs, hv, _, ha, _⟩ := ht.match_arms hA rfl
   exact ⟨a, hv, fun i j h => checkMatchWithView_unreachable_runtime_of_arms ctors view i j ha hc h⟩
 
 /-- 閉じた入口についての `C_Match` の系。 -/
 theorem checkMatch_unreachable_runtime_of_C_Match
     {P : Program} {B : Builtins} {Ψ Q C Γ Φ R b e L v arms}
-    (ctors : DataName → List ConName)
+    (hA : Builtins.ValueAssumptions P B) (ctors : DataName → List ConName)
     (ht : HasTypeCQ P B Ψ Q C Γ Φ R (.match v arms) b e L) (hc : CtorsComplete P ctors) :
     ∃ a, HasTypeVQ P B Ψ Q C Γ Φ v a ∧ ∀ i j, (i, j) ∈ (checkMatch P ctors a arms).unreachable →
       ∀ w, Inhabits P a w → ¬ RuntimeSelected arms i j w :=
-  checkMatchWithView_unreachable_runtime_of_C_Match ctors closedView ht hc
+  checkMatchWithView_unreachable_runtime_of_C_Match hA ctors closedView ht hc
 
 /-- 腕の型付けの全称の系の閉じた入口での適用。照合の計算の型付けの系は、反転で得た腕の型付けにこの系を当てる。 -/
 example {P : Program} {B : Builtins} {Ψ Q C Γ Φ R obs arms a b ε L}

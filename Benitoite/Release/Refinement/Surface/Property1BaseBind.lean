@@ -1,4 +1,5 @@
 import Benitoite.Release.Refinement.Surface.Property1BaseRealizes
+import Benitoite.Release.Refinement.TransportScoped
 
 /-! # 性質1の共通の補題: 値の束縛と移し
 
@@ -187,29 +188,13 @@ theorem typedImages_bindValues {Γ : Ctx} {Φ : List Pred} {as : List Ty} {vs : 
       rw [substTyValues_shiftV_of_ge hσge, hσi]
       exact (HasTypeVQ.V_Var ha0 ho0).V_Normal
 
-/-- 型付きの像を持つ置換は輸送である（`SubstTyping` の `TypedImages.transport` と同じ形）。 -/
+/-- 型付きの像を持つ置換は、範囲を持つ事実の移送である（条件の像は空の範囲の導出で受ける）。 -/
 theorem transport_of_typedImages {Γ Δ : Ctx} {Ξ Φ : List Pred} {σ : Nat → Val}
     (h : ∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → Ordinary a →
       HasTypeVQ P B StoreTy.empty Q C Δ Ξ (σ i) (substTyValues σ a))
     (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
-    Transport (valEnv σ) Γ Φ Δ Ξ := by
-  have hvalues : Term.ImagesSorted Γ Δ (valEnv σ).values := by
-    intro i a sort hi ha
-    exact (h i a hi ha.ordinary).observation (Ty.hasSort_bind ha (valEnv σ))
-  have hreferences : Term.ImageReferences Γ Δ (valEnv σ).values := by
-    intro i a hi ho t ht
-    exact (h i a hi ho).observation_references ht
-  refine ⟨hvalues, hreferences, (by intro i; simp [valEnv]), ?_, valEnv_allSigs _ σ⟩
-  intro p hp
-  rcases List.mem_append.mp hp with hp | hp
-  · obtain ⟨i, a, q, hi, hq, rfl⟩ := Ctx.mem_facts.mp hp
-    have ht := h i a hi (Ty.assume_ordinary hq)
-    have he := ht.assume_optional (predBind (upValues (valEnv σ).values) q)
-      (Ty.assume_bind a (valEnv σ) (by intro i; simp [valEnv, Ordinary, Ty.core]) q hq)
-    change Entails [] .empty _ _ (predBind (valEnv σ).values (q.openOptional (some (.var i))))
-    rw [predBind_open_optional]
-    exact he
-  · exact hf p hp
+    TransportScoped P B C (valEnv σ) Γ Φ Δ Ξ :=
+  TypedImages.scoped (store := StoreTy.empty) (Q := Q) h (fun p hp => .of_entails (hf p hp))
 
 /-- 型付きの像を持つ置換は宣言の像でもある。 -/
 theorem declarationImages_of_typedImages {Γ Δ : Ctx} {Ξ : List Pred} {σ : Nat → Val}
@@ -243,7 +228,7 @@ theorem transport_bindValues {Γ : Ctx} {Φ : List Pred} {as : List Ty} {vs : Li
     (hσbound : ∀ (i : Nat) (a : Ty) (v : Val), i < as.length →
       as[as.length - 1 - i]? = some a → vs[as.length - 1 - i]? = some v → σ i = v)
     (hσge : ∀ i, σ (i + as.length) = .var i) :
-    Transport (valEnv σ) (bindParams Γ as) (liftMany as.length Φ) Γ Φ :=
+    TransportScoped P B C (valEnv σ) (bindParams Γ as) (liftMany as.length Φ) Γ Φ :=
   transport_of_typedImages (typedImages_bindValues hvs hk hσbound hσge) (by
     intro p hp
     rw [liftMany_eq] at hp
@@ -260,7 +245,7 @@ theorem argVal_bind_core {D B C Γ Φ as vs} {σ : Nat → Val} {W av}
     (hσbound : ∀ (i : Nat) (a : Ty) (v : Val), i < as.length →
       as[as.length - 1 - i]? = some a → vs[as.length - 1 - i]? = some v → σ i = v)
     (hσge : ∀ i, σ (i + as.length) = .var i)
-    (ht : Transport (valEnv σ) (bindParams Γ as) (liftMany as.length Φ) Γ Φ)
+    (ht : TransportScoped P B C (valEnv σ) (bindParams Γ as) (liftMany as.length Φ) Γ Φ)
     (hti : ∀ (i : Nat) (a : Ty), (bindParams Γ as)[i]? = some (some a) → Ordinary a →
       HasTypeVQ P B StoreTy.empty Q C Γ Φ (σ i) (substTyValues σ a))
     (harg : ArgVal D B C Γ as.length (bindParams Γ as) (liftMany as.length Φ) W av)
@@ -322,7 +307,7 @@ theorem argVal_bind_core {D B C Γ Φ as vs} {σ : Nat → Val} {W av}
       (Ty.refined (substTyValues σ a) (predBind (upValues (valEnv σ).values) q)).norm from by
         simp only [substTyValues, Ty.bind, Ty.rawBind, Ty.norm, Ty.norm_idem]]
     apply HasTypeVQ.V_Normal
-    refine .V_Refine₀ ih (Ty.hasSort_bind hs (valEnv σ))
+    refine .V_RefineD ih (Ty.hasSort_bind hs (valEnv σ))
       (typedImages_observation hti htterm hus LocalRef.bound) hs' (Pred.wf_of_sorted hs') ?_
       ((Ty.Declared.sameTypes hd hR.types).bind_values hdecl) ((Pred.Declared.sameTypes hpd hR.types).bind_values hdecl)
     have hsuccess : termBind? (valEnv σ).values t = some (termBind (valEnv σ).values t) := by
@@ -335,7 +320,7 @@ termination_by structural harg
 /-- 束縛した文脈の値の列の引数の型付けは、元の値へ戻す置換の下でも核の型付けを持つ。 -/
 theorem valsTys_core_of_bind {D B C Γ Φ as vs} {σ : Nat → Val} {W fields vs'}
     (hR : D.Realizes P) (hA : Builtins.ValueAssumptions P B)
-    (ht : Transport (valEnv σ) (bindParams Γ as) (liftMany as.length Φ) Γ Φ)
+    (ht : TransportScoped P B C (valEnv σ) (bindParams Γ as) (liftMany as.length Φ) Γ Φ)
     (hti : ∀ (i : Nat) (a : Ty), (bindParams Γ as)[i]? = some (some a) → Ordinary a →
       HasTypeVQ P B StoreTy.empty Q C Γ Φ (σ i) (substTyValues σ a))
     (hσbound : ∀ (i : Nat) (a : Ty) (v : Val), i < as.length →
@@ -358,7 +343,7 @@ theorem valsTys_core_of_bind {D B C Γ Φ as vs} {σ : Nat → Val} {W fields vs
     have hdecl := declarationImages_of_typedImages hti
     have htail' := valsTys_core_of_bind hR hA ht hti hσbound hσge hk hvs htail
       (fun w hw => hW w (List.mem_cons_of_mem _ hw)) rfl
-    refine .cons (.V_Sub₀ hhead ((hle.sameTypes hR.types).bind (valEnv σ) ht (ScopeLe.refl _))
+    refine .cons (.V_SubS hhead (ht.le (hle.sameTypes hR.types))
       (by simpa only [substTyValues, valEnv_valuesOnly] using
         Ty.wf_bind_values hann.wf hann.sorted.references (valEnv σ).values ht.imageWF)
       (by simpa only [substTyValues, valEnv_valuesOnly] using

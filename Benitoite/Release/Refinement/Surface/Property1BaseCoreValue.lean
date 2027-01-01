@@ -231,7 +231,7 @@ mutual
           .dataValue c (Val.toTermSlots
             (recordFields positions.length positions vs (.const .unit))) := by
         rw [termBind_dataValue, ← Val.toTermSlots_subst, substList_eq_map, hmapR]
-      have hent' := ht.entails hent
+      have hent' := ht.entails (store := StoreTy.empty) (Q := Q) hent
       rw [predBind_open_of_some _ _ _ _ hsucc, hterm] at hent'
       have hpred : Pred.open (predBind (upValues (valEnv σ).values)
             (liftRef as.length (rd.refinement c)))
@@ -249,7 +249,7 @@ mutual
           rw [show i + 1 + as.length = (i + as.length) + 1 by omega]
           simp [hσge, Val.toTerm?, termBind?, upValues, termBind, valEnv]
       rw [hpred] at hent'
-      exact .V_Refine₀ (sort := .data) hcon (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
+      exact .V_RefineD (sort := .data) hcon (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
         ha'.sorted.2 ha'.wf.2.1 hent' ha'.declared.1 ha'.declared.2
     | .E_List (a := aelem) (as := as) ha hargs hvals =>
       simp only [Expr.fieldValueOf?, Option.map_eq_some_iff] at hv
@@ -348,7 +348,7 @@ mutual
           (.listValue (Val.toTermSlots (boundVars as.length))) =
           .listValue (Val.toTermSlots vs) := by
         rw [termBind_listValue, ← Val.toTermSlots_subst, substList_eq_map, hmap]
-      have hent' := ht.entails hent
+      have hent' := ht.entails (store := StoreTy.empty) (Q := Q) hent
       rw [predBind_open_of_some _ _ _ _ hsucc, hterm] at hent'
       have hpred : Pred.open (predBind (upValues (valEnv σ).values) (liftRef as.length q))
             (.listValue (Val.toTermSlots vs)) =
@@ -362,7 +362,7 @@ mutual
           rw [show i + 1 + as.length = (i + as.length) + 1 by omega]
           simp [hσge, Val.toTerm?, termBind?, upValues, termBind, valEnv]
       rw [hpred] at hent'
-      exact .V_Refine₀ (sort := .list) hlist (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
+      exact .V_RefineD (sort := .list) hlist (by simp [Ty.HasSort, Ty.sort?]) (by simp [Val.toTerm?])
         ha'.sorted.2 ha'.wf.2.1 hent' ha'.declared.1 ha'.declared.2
     | .E_BuilderOp .. => cases hv
     | .E_Const .. => cases hv

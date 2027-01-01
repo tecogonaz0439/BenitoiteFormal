@@ -260,7 +260,7 @@ theorem primitive_pathBases {P B σ}
     (by simp [primitiveClauses,Comp.RangesScoped,Val.RangesScoped,Val.RangesScopedList,
       Clause.RangesScopedList])).handle_step hB rfl
   obtain ⟨hst,hi⟩ := hh.path_bases_apply_all hP hPB hB rfl hsig rfl
-  exact ⟨hh,hst,hi,hi.issue_path_bases_all rfl hsig rfl rfl hσ⟩
+  exact ⟨hh,hst,hi,hi.issue_path_bases_all hB rfl hsig rfl rfl hσ⟩
 
 
 /-! ## 表の条件を同時に満たす操作の例 -/

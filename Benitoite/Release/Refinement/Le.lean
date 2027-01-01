@@ -217,20 +217,6 @@ theorem TypeArgsLe.stripScope_nil {P A Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ
   | .invariant_cons he t => .invariant_cons he t.stripScope_nil
 end
 
-/-- 空の表の導出の範囲を、どの範囲へも移す（`stripScope_nil` の後に空の範囲から広げる）。 -/
-theorem Ty.LeQ.toScope_nil {P A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) {B} : Ty.LeQ P [] B Γ Φ a b :=
-  h.stripScope_nil.mono_scope (ScopeLe.empty B)
-
-theorem TypeArgsLe.toScope_nil {P A Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ vs as bs) {B} :
-    TypeArgsLe P [] B Γ Φ vs as bs :=
-  h.stripScope_nil.mono_scope (ScopeLe.empty B)
-
-theorem TelLe.toScope_nil {P A Γ Φ t u} (h : TelLe P [] A Γ Φ t u) {B} : TelLe P [] B Γ Φ t u :=
-  h.stripScope_nil.mono_scope (ScopeLe.empty B)
-
-theorem TelClosure.toScope_nil {P A Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) {B} : TelClosure P [] B Γ Φ t u :=
-  h.stripScope_nil.mono_scope (ScopeLe.empty B)
-
 /-- 正規化の前後の型を、検査した構造等号でつなぐ。 -/
 theorem Ty.LeQ.norm {P : Program} {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) : Ty.LeQ P L A Γ Φ a.norm b.norm :=
   .trans (.convert (Ty.norm_idem a)) (.trans h (.convert (Ty.norm_idem b).symm))
@@ -415,11 +401,6 @@ theorem Ty.LeQ.assume {P : Program} {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) :
       rw [Ty.assume_eq_nil (a := .refined b q) hnb] at hr
       cases hr
 
-/-- 空の表の版: 照会の範囲を空にする（`Entails.stripScope_nil`）。 -/
-theorem Ty.LeQ.assume_nil {P : Program} {A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) :
-    ∀ q ∈ b.assume, Entails [] .empty (Ctx.sortTable (some a :: Γ)) (a.assume ++ (Γ.facts ++ Φ).map Pred.lift) q := by
-  obtain ⟨_, _, h⟩ := h.assume
-  exact fun q hq => (h q hq).stripScope_nil
 /-- 旧被覆を任意の開いた Γ/Φ の下へ写す。 -/
 theorem embedCovers {outer inner : Benitoite.Release.Eff} {Γ Φ}
     (h : Benitoite.Release.Eff.Covers outer inner) :

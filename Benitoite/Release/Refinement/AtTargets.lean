@@ -36,7 +36,7 @@ theorem StateTyE.at_index {P B σ Eb q k μ kind name shape bases pattern input 
 
 /-- すべての準備失敗を、同じ Error と既存の保存の葉へ渡す。 -/
 theorem StateTyE.at_prepare_failure {P B σ Eb q k μ kind name shape bases pattern input index detail}
-    (h : StateTyE P B σ Eb (.run q k μ))
+    (hA : Builtins.ValueAssumptions P B) (h : StateTyE P B σ Eb (.run q k μ))
     (hv : q.code = .checkAt kind name shape bases pattern input index)
     (he : AtPrepare B q.capture kind name bases pattern input index = .error detail) :
     detail.failure ≠ .staticIndex ∧
@@ -46,7 +46,7 @@ theorem StateTyE.at_prepare_failure {P B σ Eb q k μ kind name shape bases patt
     StateTyE P B σ Eb
       (.run (Closure.pure (.ret (.con shape.error
         [.scoped name kind index,q.capture.closeTy shape.errorType] [.atError detail]))) k μ) :=
-  ⟨AtPrepare.no_staticIndex (h.at_index hv) he,h.at_prepare_error_all hv he⟩
+  ⟨AtPrepare.no_staticIndex (h.at_index hv) he,h.at_prepare_error_all hA hv he⟩
 
 /-- 同じ準備結果を一度分岐し、全入力で At の三保存葉のいずれかへ進む。 -/
 theorem StateTyE.at_step {P B σ Eb q k μ kind name shape bases pattern input index}
@@ -55,7 +55,7 @@ theorem StateTyE.at_step {P B σ Eb q k μ kind name shape bases pattern input i
     (hv : q.code = .checkAt kind name shape bases pattern input index) :
     ∃ next, Step P B σ (.run q k μ) none next ∧ StateTyE P B σ Eb next := by
   cases hp : AtPrepare B q.capture kind name bases pattern input index with
-  | error detail => exact ⟨_,(h.at_prepare_failure hv hp).2⟩
+  | error detail => exact ⟨_,(h.at_prepare_failure hB.values hv hp).2⟩
   | ok prepared =>
     rcases prepared with ⟨snap,pat,target,bound⟩
     have hp : AtPrepared B q.capture kind name bases pattern input index snap pat target bound := hp
@@ -65,7 +65,7 @@ theorem StateTyE.at_step {P B σ Eb q k μ kind name shape bases pattern input i
     all_goals
       cases he : checkAt snap kind pat target bound with
       | ok t => exact ⟨_,h.at_ok_all hP hPB hB hσ hv hp hc he⟩
-      | error detail => exact ⟨_,h.at_error_all hv hp hc he⟩
+      | error detail => exact ⟨_,h.at_error_all hB.values hv hp hc he⟩
 
 namespace AtTargets
 theorem adequate_atError (detail : AtError) (ws : List Val) :

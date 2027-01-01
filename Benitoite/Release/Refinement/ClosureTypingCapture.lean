@@ -152,10 +152,17 @@ theorem CaptureOk.conditions {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ 
   cases h with
   | mk _ _ _ _ _ _ _ hf hvs hdc => exact fun p hp => ⟨_, ⟨hvs, hdc⟩, hf p hp⟩
 
-/-- 捕捉の条件は範囲を持つ導出なので、空の範囲の照会へは一時の橋で戻す（閉包の型付けの範囲をそろえるまで）。 -/
-theorem CaptureOk.transport {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
-    Transport (valEnv cap.env) Γ Φ [] [] :=
-  h.substOk.transport (fun p hp => (h.conditions p (List.mem_append_right _ hp)).toEntails)
+/-- 捕捉の像の構文の条件（事実は `CaptureOk.facts_scoped` で別に受ける）。 -/
+theorem CaptureOk.core {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
+    TransportCore (valEnv cap.env) Γ Φ [] [] :=
+  h.substOk.images.core
+
+/-- 捕捉の事実の像は、捕捉が正当化した主張の列の範囲で導く。 -/
+theorem CaptureOk.facts_scoped {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
+    ∃ vs, VClaims.Justified P B [] [] [] vs ∧
+      ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p) := by
+  cases h with
+  | mk _ _ _ _ _ _ _ hf hvs hdc => exact ⟨_, ⟨hvs, hdc⟩, hf⟩
 
 theorem Tel.bind_values_of_wf_zero {nr nt t} (hw : Tel.WF nr nt 0 t) (ν : Nat → Val) :
     Tel.bind (valEnv ν) t = Tel.norm t := by

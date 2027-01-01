@@ -59,12 +59,12 @@ theorem CaptureOk.extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R Γ Φ 
     (ha : Ty.Annotation P [] Γ a) (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a))
     (hg : v.Ground) : CaptureOk P B Ψ R (Γ.extend a) (Φ.map Pred.lift) (cap.extend v) := by
   have hm := ShiftMap.outerValue Γ (some (a.shiftV 1 0))
-  have hnew := h.facts_extend hv
+  obtain ⟨W, hW, hnew⟩ := h.facts_extend hv
   have ho : a.Ordinary := (Ty.ordinary_bind_values a cap.env).mp
     (hv.notContCore (by simp [Ctx.WF])).ordinary
   cases h with
   | mk hw hn hh hs hf hground himg _ =>
-    apply CaptureOk.mk₀
+    apply CaptureOk.mk (vs := W)
     · intro i b hi
       cases i with
       | zero =>
@@ -127,6 +127,8 @@ theorem CaptureOk.extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R Γ Φ 
           cases hb
           exact image_shift (himg i x hx) (cap.extend v).env (fun _ => rfl) (cap.closeTy_shift v)
     · exact hnew
+    · exact hW.1
+    · exact hW.2
 
 /-- E_OpFail の None の位置には値 .loc κ が残る。Γ.extendNone と cap.extend w の組。 -/
 theorem CaptureOk.extendHidden {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) (w : Val) (hgw : w.Ground) :

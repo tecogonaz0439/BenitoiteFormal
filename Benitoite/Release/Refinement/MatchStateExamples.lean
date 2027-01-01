@@ -85,7 +85,7 @@ theorem two_bindings {P B σ} (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.
     (by simp [plainArms,root,unit,result,Comp.ClosedAt,Val.ClosedAt,Val.ClosedList,Arm.ClosedList])
     (by simp [plainArms,root,unit,result,Comp.Adequate,Val.Adequate,adequateVals,adequateArms])
     (by simp [plainArms,root,unit,result,Comp.RangesScoped,Val.RangesScoped,Val.RangesScopedList,Arm.RangesScopedList])
-  have hm := hs.match_start rfl
+  have hm := hs.match_start hB.values rfl
   exact hm.match_body hP hPB hB (n := 0) rfl rfl
 
 private theorem guard_prepared {P B σ} (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) (b : Bool) :
@@ -96,7 +96,7 @@ private theorem guard_prepared {P B σ} (hP : P.WellFormed) (hPB : P.WellTyped B
     (by simp [guardArms,root,unit,result,Comp.ClosedAt,Val.ClosedAt,Val.ClosedList,Arm.ClosedList])
     (by simp [guardArms,root,unit,result,Comp.Adequate,Val.Adequate,adequateVals,adequateArms])
     (by simp [guardArms,root,unit,result,Comp.RangesScoped,Val.RangesScoped,Val.RangesScopedList,Arm.RangesScopedList])
-  have hm := (hs.match_start rfl).match_guard hP hPB hB (n := 0) (ws := [unit,.list [unit]]) rfl rfl
+  have hm := (hs.match_start hB.values rfl).match_guard hP hPB hB (n := 0) (ws := [unit,.list [unit]]) rfl rfl
   exact hm
 
 theorem guard_execution {P B σ} (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) (b : Bool) :

@@ -133,10 +133,10 @@ theorem StateTyR.store_reply {P B σ Eb A s event dest}
     | E_External hv hs hr hrec => exact (h.external_value_all hP hPB hB hv hs hr hrec)
     | E_ExternalErr hv hs hr hrec => exact (h.external_error_all hv hs hr hrec)
     | E_PathBasesApply hv hs hk => exact (h.path_bases_apply_all hP hPB hB hv hs hk)
-    | E_IssuePathBases hv hs hk hop hvalid => exact (h.issue_path_bases_all hv hs hk hop hvalid)
+    | E_IssuePathBases hv hs hk hop hvalid => exact (h.issue_path_bases_all hB hv hs hk hop hvalid)
     | E_AtOk hv hp hc ha => exact (h.at_ok_all hP hPB hB hσ hv hp hc ha)
-    | E_AtError hv hp hc ha => exact (h.at_error_all hv hp hc ha)
-    | E_AtPrepareError hv ha => exact (h.at_prepare_error_all hv ha)
+    | E_AtError hv hp hc ha => exact (h.at_error_all hB.values hv hp hc ha)
+    | E_AtPrepareError hv ha => exact (h.at_prepare_error_all hB.values hv ha)
   exact ⟨hs,hd,hd.local_invariant⟩
 
 /-- 結果型を固定した `StateTyR.store_reply` から、結果型を存在量化した形を得る。 -/

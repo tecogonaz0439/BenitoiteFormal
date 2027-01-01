@@ -69,21 +69,21 @@ theorem HasTypeVQ.inv_mapV {P B Ψ Q C Γ Φ T ks vs v}
       (B.sat (TypeCtx.constraints C) a.norm TParam.keyC) ∧
       (Ty.Annotation P C Γ a) ∧
       (Ty.Annotation P C Γ b) ∧
-      T.norm.core = .map k w ∧ a.norm = k.norm ∧ Ty.LeQ P [] .empty Γ Φ b w  := by
+      T.norm.core = .map k w ∧ a.norm = k.norm ∧ Ty.ScopedLe P B C Γ Φ b w  := by
   match h with
   | .V_Map hk hv0 hlen hsat ha hb =>
     cases hv
-    exact ⟨_,_,_,_,hk,hv0,hlen,hsat,ha,hb,rfl,(Ty.norm_idem _).symm,.convert (Ty.norm_idem _).symm⟩
+    exact ⟨_,_,_,_,hk,hv0,hlen,hsat,ha,hb,rfl,(Ty.norm_idem _).symm,.ofLe (.convert (Ty.norm_idem _).symm)⟩
   | .V_Normal h .. =>
     obtain ⟨a,b,k,w,hk,hv0,hlen,hsat,ha,hb,ht,he,le⟩ := h.inv_mapV hv
     exact ⟨a,b,k,w,hk,hv0,hlen,hsat,ha,hb,by simpa only [Ty.norm_idem,Ty.refined_norm_core] using ht,he,le⟩
   | .V_Refine h .. =>
     obtain ⟨a,b,k,w,hk,hv0,hlen,hsat,ha,hb,ht,he,le⟩ := h.inv_mapV hv
     exact ⟨a,b,k,w,hk,hv0,hlen,hsat,ha,hb,by simpa only [Ty.norm_idem,Ty.refined_norm_core] using ht,he,le⟩
-  | .V_Sub h hl .. =>
+  | .V_Sub h hl _ _ _ hvs hsub =>
     obtain ⟨a,b,k,w,hk,hv0,hlen,hsat,ha,hb,ht,he,le⟩ := h.inv_mapV hv
     obtain ⟨l,z,hz,hkl,step⟩ := hl.map_core ht
-    exact ⟨a,b,l,z,hk,hv0,hlen,hsat,ha,hb,hz,he.trans hkl,le.trans step.stripScope_nil⟩
+    exact ⟨a,b,l,z,hk,hv0,hlen,hsat,ha,hb,hz,he.trans hkl,le.trans ⟨_, ⟨hvs, hsub⟩, step⟩⟩
   | .V_Var .. | .V_Const .. | .V_Lam .. | .V_DependentLam .. |
       .V_Closure .. | .V_Fun .. | .V_Prim .. | .V_Op .. | .V_OpR .. |
       .V_ExternalRef .. | .V_ExternalHandle .. | .V_PathBases .. | .V_ScopePattern .. |

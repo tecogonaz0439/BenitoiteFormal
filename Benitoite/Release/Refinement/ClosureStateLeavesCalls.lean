@@ -38,7 +38,7 @@ theorem StateTyR.fun_step_ranges {P B σ Eb A q k μ f d ts es rs ws}
   have hva := Closure.view_adequate had
   rw [hv] at hva
   refine ⟨.E_Fun hv hd hws hts hes,
-    ⟨Ψ,some r,r,b,ε,_,hs,hdst,hsub,(ContTy.K_Sub₀ hk hle).markPush hr,?_,?_,hkc.markPush,hμc,?_⟩⟩
+    ⟨Ψ,some r,r,b,ε,_,hs,hdst,hsub,(ContTy.K_SubS hk hle).markPush hr,?_,?_,hkc.markPush,hμc,?_⟩⟩
   · exact ⟨(show Capture.Adequate σ Capture.empty from trivial).extendMany hva.2,hbody'.2⟩
   · refine ⟨(show Capture.Closed Capture.empty from trivial).extendMany hg,?_⟩
     change ((d.body.instR rs).substTy ts es).ClosedAt 0 ((Capture.empty.extendMany ws).values.length+0)
@@ -127,7 +127,7 @@ theorem StateTyR.method_step_ranges {P B σ Eb A q k μ i us vs rsI name ss es w
     · exact hgv v hv
     · exact hgw v hv
   refine ⟨.E_Meth (rs := rs) (rsI := rsI) hv hid hbody hcl hm hws hvs hus hss hes,
-    ⟨Ψ,some r,r,b,ε,_,hs,hdst,hsub,(ContTy.K_Sub₀ hk hle).markPush hr,?_,?_,hkc.markPush,hμc,?_⟩⟩
+    ⟨Ψ,some r,r,b,ε,_,hs,hdst,hsub,(ContTy.K_SubS hk hle).markPush hr,?_,?_,hkc.markPush,hμc,?_⟩⟩
   · have hvaw : adequateVals σ (vs++ws) := by
       have hav : adequateVals σ vs := hva.1
       have haw : adequateVals σ ws := hva.2
@@ -241,13 +241,13 @@ theorem StateTyE.super_step {P B σ Eb q k μ v w name ss es ws}
  := by
   exact h.super_step_ranges hP hPB hB hv hstep
 
-theorem StateTy.let_step {P B σ q k μ m n}
+theorem StateTy.let_step {P B σ q k μ m n} (hA : Builtins.ValueAssumptions P B)
     (h : StateTy P B σ (.run q k μ)) (hv : q.view = .letIn m n) :
     Step P B σ (.run q k μ) none
       (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) ∧
     StateTy P B σ (.run (.mk q.capture m) (.letF (.mk q.capture n) :: k) μ) := by
   obtain ⟨hσ,Eb,hEb,hs⟩ := h
-  obtain ⟨hst,hdst⟩ := StateTyE.let_step hs hv
+  obtain ⟨hst,hdst⟩ := StateTyE.let_step hA hs hv
   exact ⟨hst,hσ,Eb,hEb,hdst⟩
 
 theorem StateTy.return_step {P B σ q k μ n v}

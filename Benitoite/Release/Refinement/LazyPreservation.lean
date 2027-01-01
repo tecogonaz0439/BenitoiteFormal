@@ -84,9 +84,9 @@ theorem StateTyR.force_done_transition {P B σ Eb A b ts es rs l k μ s v}
   cases Val.loc.inj hvl
   obtain ⟨y',hΨ',hread,had'⟩ := hsμ.cell l _ hl
   cases Option.some.inj (hΨ'.symm.trans hΨ)
-  have hvx : HasTypeV P B Ψ [] [] [] v r := .V_Sub₀ hread hxy hx.wf hx.sorted hx.declared
+  have hvx : HasTypeV P B Ψ [] [] [] v r := .V_SubS hread hxy hx.wf hx.sorted hx.declared
   exact ⟨step,Ψ,R,r,c,ε,Eff.empty,hsμ,hq.pure_return hvx hx hn,
-    empty_sub ε,.K_Sub₀ hcont hle,⟨trivial,had'⟩,⟨trivial,hμc l _ hl⟩,hkc,hμc,
+    empty_sub ε,.K_SubS hcont hle,⟨trivial,had'⟩,⟨trivial,hμc l _ hl⟩,hkc,hμc,
     ⟨Closure.pure_rangesClosed (hranges.2.2 l _ hl),hranges.2.1,hranges.2.2⟩⟩
 
 /-- 結果型を固定した `StateTyR.force_done_transition` から、結果型を存在量化した形を得る。 -/
@@ -119,7 +119,7 @@ theorem StateTyR.force_thunk_transition {P B σ Eb A b ts es rs l k μ s m}
   refine ⟨step,Ψ,none,y,c,ε,Eff.empty,hsμ,
     hbody.store hA.values hsμ.wf.hide (StoreTy.hide_extends Ψ),empty_sub ε,
     .K_Update hΨ' ⟨hbody.annotation.wf.1,hbody.annotation.sorted.1,hbody.annotation.declared.1⟩
-      (.K_Sub₀ hcont (.trans hxy hle)),had',hμc l _ hl,?_,hμc,
+      (.K_SubS hcont (hxy.trans hle)),had',hμc l _ hl,?_,hμc,
     ⟨hranges.2.2 l _ hl,hranges.2.1.cons True.intro,hranges.2.2⟩⟩
   intro f hf
   rcases List.mem_cons.mp hf with rfl | hf
@@ -141,15 +141,15 @@ private theorem lazy_inv {P B Ψ Q C Γ Φ R code a e L m}
     (h : HasTypeCQ P B Ψ Q C Γ Φ R code a e L) (hc : code = .lazyC m) :
     ∃ x, Ty.Annotation P C Γ x ∧
       HasTypeCQ P B (hideBuilders Ψ) Q C (hideConts Γ) Φ none m x Eff.empty [] ∧
-      Ty.LeQ P [] .empty Γ Φ (.lazy x) a := by
+      Ty.ScopedLe P B C Γ Φ (.lazy x) a := by
   match h with
-  | .C_Lazy hb ha => cases hc; exact ⟨_,ha,hb,.refl⟩
-  | .C_Sub hh hl _ _ _ _ _ _ =>
+  | .C_Lazy hb ha => cases hc; exact ⟨_,ha,hb,.ofLe .refl⟩
+  | .C_Sub hh hl _ _ _ _ hvs hsub =>
     obtain ⟨x,hx,hb,hle⟩ := lazy_inv hh hc
-    exact ⟨x,hx,hb,.trans hle hl.stripScope_nil⟩
+    exact ⟨x,hx,hb,hle.trans (.intro hl hvs hsub)⟩
   | .C_Normal hh =>
     obtain ⟨x,hx,hb,hle⟩ := lazy_inv hh hc
-    exact ⟨x,hx,hb,.trans hle (.convert (Ty.norm_idem _).symm)⟩
+    exact ⟨x,hx,hb,hle.trans_le (.convert (Ty.norm_idem _).symm)⟩
   | .C_Eff hh _ => exact lazy_inv hh hc
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Return .. | .C_Let .. | .C_App .. |
     .C_DependentApp .. | .C_If .. | .C_Match .. | .C_Escape .. | .C_Use .. |
@@ -172,7 +172,7 @@ theorem ClosureTy.lazy_body {P B Ψ R q a e m}
     (h : ClosureTy P B Ψ [] R q a e) (hv : q.view = .lazyC m) :
     ∃ x, Ty.Annotation P [] [] x ∧
       ClosureTy P B (hideBuilders Ψ) [] none (.mk q.capture m) x Eff.empty ∧
-      Ty.LeQ P [] .empty [] [] (.lazy x) a := by
+      Ty.ScopedLe P B [] [] [] (.lazy x) a := by
   obtain ⟨cap,Γ,Φ,Rs,code0,as,es,L,ρ,hq,hcap,hbody,hL,hR,ha,he,hr⟩ := h.open_zero
   subst q
   have htag : isLazy code0 = true := by
@@ -193,8 +193,8 @@ theorem ClosureTy.lazy_body {P B Ψ R q a e m}
       ⟨hx'.declared,by simp [declaredEff,Eff.empty,declaredTys]⟩⟩
   have hxclosed := hc'.substOk.annotation hx'
   have hcl := ClosureTy.capture hc' hb ht (by rfl) (by intros; contradiction)
-  have hle' := hle.bind (valEnv cap.env) hcap.transport (ScopeLe.refl _)
-  change Ty.LeQ P [] .empty [] [] (.lazy (cap.closeTy x)) (cap.closeTy as) at hle'
+  have hle' := hcap.closeLe hA hle
+  change Ty.ScopedLe P B [] [] [] (.lazy (cap.closeTy x)) (cap.closeTy as) at hle'
   rw [ha] at hle'
   exact ⟨cap.closeTy x,hxclosed,by simpa only [Closure.capture,Capture.closeEff,Eff.subst_values_empty,hm0] using hcl,hle'⟩
 
@@ -203,7 +203,7 @@ private theorem return_inv {P B Ψ Q C Γ Φ R code a e L v}
     HasTypeVQ P B Ψ Q C Γ Φ v a := by
   match h with
   | .C_Return hv => cases hc; exact hv
-  | .C_Sub hh hl _ hw hs hd _ _ => exact .V_Sub₀ (return_inv hh hc) hl.stripScope_nil hw hs hd
+  | .C_Sub hh hl _ hw hs hd hvs hsub => exact .V_Sub (return_inv hh hc) hl hw hs hd hvs hsub
   | .C_Normal hh => exact (return_inv hh hc).V_Normal
   | .C_Eff hh _ => exact return_inv hh hc
   | .C_BuilderLet .. | .C_BuilderOp .. | .C_Lazy .. | .C_Let .. | .C_App .. |
@@ -283,7 +283,7 @@ private theorem cont_return_annotation {P B σ Ψ R ε k a b Eb Re}
   | .K_Empty _ _ => intro r hr; rw [hRe] at hr; cases hr
   | .K_Mark _ ha => intro r hr; cases hr; exact ha
   | .K_Update .. | .K_Guard .. => intro r hr; cases hr
-  | .K_Let _ _ _ _ ht | .K_Release _ _ _ _ ht | .K_Drop _ _ ht | .K_Sub ht _ =>
+  | .K_Let _ _ _ _ ht | .K_Release _ _ _ _ ht | .K_Drop _ _ ht | .K_Sub ht .. =>
     exact cont_return_annotation ht hRe
   | .K_Handle ht .. | .K_Handle_Fail ht .. => exact cont_return_annotation ht hRe
 termination_by structural h
@@ -338,7 +338,7 @@ theorem StateTyR.lazy_transition {P B σ Eb A q m k μ l}
     rw [hv] at hh
     exact hh
   exact ⟨.E_Lazy hv hl,Ψ.put l (.lazy x),R,.lazy x,c,ε,Eff.empty,hs',hq',empty_sub ε,
-    .K_Sub₀ (hcont.store hA.values hsμ.wf hext) hle,⟨trivial,trivial⟩,⟨trivial,trivial⟩,
+    .K_SubS (hcont.store hA.values hsμ.wf hext) hle,⟨trivial,trivial⟩,⟨trivial,trivial⟩,
     hkc,closed_set hμc hmc,
     ⟨Closure.pure_rangesClosed True.intro,hranges.2.1,hranges.2.2.set l hmscope⟩⟩
 
@@ -356,20 +356,20 @@ theorem StateTyE.lazy_transition {P B σ Eb q m k μ l}
 
 private theorem normal_return_tail {P B σ Ψ R ε k a b Eb Re}
     (h : ContTy P B σ Ψ R ε k a b Eb Re) (hRe : Re = none)
-    (n : Ty) (ha : Ty.Annotation P [] [] n) (hn : n.Normal) (hl : Ty.LeQ P [] .empty [] [] n a) :
+    (n : Ty) (ha : Ty.Annotation P [] [] n) (hn : n.Normal) (hl : Ty.ScopedLe P B [] [] [] n a) :
     ∃ R', (∀ r, R' = some r → r.Normal) ∧ ContTy P B σ Ψ R' ε k n b Eb Re := by
   match h with
   | hh@(.K_Empty ..) =>
-    exact ⟨_,(by intro r hr; rw [hRe] at hr; cases hr),.K_Sub₀ hh hl⟩
+    exact ⟨_,(by intro r hr; rw [hRe] at hr; cases hr),.K_SubS hh hl⟩
   | hh@(.K_Let hq ..) =>
-    refine ⟨_,?_,.K_Sub₀ hh hl⟩
+    refine ⟨_,?_,.K_SubS hh hl⟩
     intro r hr
     have hh := hq.return_normal (r.shiftV 1 0) (by rw [hr]; rfl)
     apply Ty.shiftV_injective 1 0
     change (r.shiftV 1 0).norm = r.shiftV 1 0 at hh
     simpa only [Ty.norm_shiftV] using hh
-  | .K_Mark ht _ => exact ⟨some n,by intro r hr; cases hr; exact hn,.K_Mark (.K_Sub₀ ht hl) ha⟩
-  | hh@(.K_Update ..) | hh@(.K_Guard ..) => exact ⟨none,by intros; contradiction,.K_Sub₀ hh hl⟩
+  | .K_Mark ht _ => exact ⟨some n,by intro r hr; cases hr; exact hn,.K_Mark (.K_SubS ht hl) ha⟩
+  | hh@(.K_Update ..) | hh@(.K_Guard ..) => exact ⟨none,by intros; contradiction,.K_SubS hh hl⟩
   | .K_Release hv had hr hs ht =>
     obtain ⟨R',hR,ht'⟩ := normal_return_tail ht hRe n ha hn hl
     exact ⟨R',hR,.K_Release hv had hr hs ht'⟩
@@ -377,8 +377,8 @@ private theorem normal_return_tail {P B σ Ψ R ε k a b Eb Re}
     obtain ⟨R',hR,ht'⟩ := normal_return_tail ht hRe n ha hn hl
     exact ⟨R',hR,.K_Drop hloc hs ht'⟩
   | hh@(.K_Handle _ _ _ _ _ hR ..) | hh@(.K_Handle_Fail _ _ _ _ _ hR ..) =>
-    exact ⟨_,fun r hr => closeR_normal (hR.trans hr),.K_Sub₀ hh hl⟩
-  | .K_Sub ht hle => exact normal_return_tail ht hRe n ha hn (.trans hl hle)
+    exact ⟨_,fun r hr => closeR_normal (hR.trans hr),.K_SubS hh hl⟩
+  | .K_Sub ht hle hvs hsub => exact normal_return_tail ht hRe n ha hn (hl.trans (.intro hle hvs hsub))
 termination_by structural h
 
 /-- 現在のセルの内容を限定せず、更新枠が保持する格納の契約へ書き戻す。 -/
@@ -395,7 +395,7 @@ theorem StateTyE.lazy_update_any_cell {P B σ Eb v l k μ}
   have han := hq.annotation
   have ha : Ty.Annotation P [] [] a := ⟨han.wf.1,han.sorted.1,han.declared.1⟩
   have hn := closure_normal hq
-  have hvx : HasTypeV P B Ψ [] [] [] v x := .V_Sub₀ hv hle hx.wf hx.sorted hx.declared
+  have hvx : HasTypeV P B Ψ [] [] [] v x := .V_SubS hv hle hx.wf hx.sorted hx.declared
   have hs' := hsμ.write_done hl hvx had.2
   obtain ⟨R'',hRn,hk'⟩ := normal_return_tail hk rfl a ha hn hle
   have hr := cont_return_annotation hk' rfl
@@ -421,7 +421,7 @@ theorem StateTyE.lazy_update_const_transition {P B σ Eb q c l k μ}
   have han := hq.annotation
   have ha : Ty.Annotation P [] [] a := ⟨han.wf.1,han.sorted.1,han.declared.1⟩
   have hn := closure_normal hq
-  have hvx : HasTypeV P B Ψ [] [] [] (.const c) x := .V_Sub₀ hv0 hle hx.wf hx.sorted hx.declared
+  have hvx : HasTypeV P B Ψ [] [] [] (.const c) x := .V_SubS hv0 hle hx.wf hx.sorted hx.declared
   have hs' := hsμ.write_done hl hvx trivial
   obtain ⟨R'',hRn,hk'⟩ := normal_return_tail hk rfl a ha hn hle
   have hr := cont_return_annotation hk' rfl

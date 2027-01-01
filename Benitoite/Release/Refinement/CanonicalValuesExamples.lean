@@ -18,8 +18,8 @@ example {P B Ψ Q C Φ v T a} (h : HasTypeVQ P B Ψ Q C [] Φ v T)
     (ht : T.listCore = some a) :
     ∃ vs, v = .list vs ∧ ∀ w ∈ vs, ∃ b,
       HasTypeVQ P B Ψ Q C [] Φ w b ∧ Ty.LeQ P [] .empty [] Φ b a := by
-  obtain ⟨vs,b,hv,hb,le⟩ := h.canonical_list ht
-  exact ⟨vs,hv,fun w hw => ⟨b,hb.member hw,le⟩⟩
+  obtain ⟨vs,b,hv,hb,⟨_,_,le⟩⟩ := h.canonical_list ht
+  exact ⟨vs,hv,fun w hw => ⟨b,hb.member hw,le.stripScope_nil⟩⟩
 /-- data の二つの導入経路を分け、AtError の同じ一欄の宣言を保持する。 -/
 example {P B Ψ Q C Φ v T d ts} (h : HasTypeVQ P B Ψ Q C [] Φ v T)
     (ht : T.norm.core = .data d ts) :
@@ -61,33 +61,35 @@ example {P B Ψ Q C Φ v T t}
 example {P B Ψ Q C Φ v T u} (h : HasTypeVQ P B Ψ Q C [] Φ v T)
     (ht : T.fnCore = some u) :
     ∃ t, Ty.Annotation P C [] (.dependentFn t) ∧ TelClosure P [] .empty [] Φ t u := by
+  have strip : ∀ {t u}, TelClosure.Scoped P B C [] Φ t u → TelClosure P [] .empty [] Φ t u :=
+    fun ⟨_, _, l⟩ => l.stripScope_nil
   rcases h.canonical_function ht with ⟨f,ts,es,rs,hv⟩ | ⟨b,ts,es,rs,hv⟩ |
     ⟨o,ts,rs,hv⟩ | ⟨ns,ps,body,hv⟩ | ⟨t,body,hv⟩ | ⟨runtime,body,hv⟩ |
     ⟨a,e,hv⟩ | ⟨f,ts,hv⟩
   · obtain ⟨d,w,rs',hrs,_,_,_,_,hi,hw,rel⟩ := h.inv_fnRef_ranges hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,hi.result,rel⟩
+    exact ⟨_,hi.result,strip rel⟩
   · obtain ⟨sg,w,_,_,_,_,hi,hw,rel⟩ := h.inv_prim hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,hi.result,rel⟩
+    exact ⟨_,hi.result,strip rel⟩
   · obtain ⟨od,w,_,_,_,_,hi,hw,rel⟩ := h.inv_op_ranges hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,hi.result,rel⟩
+    exact ⟨_,hi.result,strip rel⟩
   · obtain ⟨r,e,w,_,hwf,hs,_,hd,hw,rel⟩ := h.inv_lam hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,(show Ty.Annotation P C [] (.fn ns ps r e) from ⟨hwf,hs,hd⟩).toTel,rel⟩
+    exact ⟨_,(show Ty.Annotation P C [] (.fn ns ps r e) from ⟨hwf,hs,hd⟩).toTel,strip rel⟩
   · obtain ⟨w,ha,_,hw,rel⟩ := h.inv_dependentLam hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,ha,rel⟩
+    exact ⟨_,ha,strip rel⟩
   · obtain ⟨t,w,ha,_,_,hw,rel⟩ := h.inv_closure hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨t,ha,rel⟩
+    exact ⟨t,ha,strip rel⟩
   · obtain ⟨w,ha,_,_,_,hw,rel⟩ := h.inv_raise hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,ha.toTel,rel⟩
+    exact ⟨_,ha.toTel,strip rel⟩
   · obtain ⟨d,w,_,_,_,hi,hw,rel⟩ := h.inv_externalRef hv
     cases Option.some.inj (hw.symm.trans ht)
-    exact ⟨_,hi.result,rel⟩
+    exact ⟨_,hi.result,strip rel⟩
 /-- Mapの構文と二列の型付け・同長を同じ導出から返す。 -/
 example {P B Ψ Q C Φ v T a b} (h : HasTypeVQ P B Ψ Q C [] Φ v T)
     (ht : T.norm.core = .map a b) :

@@ -8,70 +8,6 @@ import Benitoite.Release.Refinement.PatternBindingSupport
 namespace Benitoite.Release.Refinement.Surface.PredicateOverlayExternal
 noncomputable section
 
-private def Leaf (v : Val) : Prop :=
-  (∃ c, v = .const c) ∨ (∃ bytes, v = .bytesV bytes) ∨ (∃ handle types, v = .externalHandle handle types)
-
-private theorem leaf_typing {P B B' Ψ Q C Γ Φ v a}
-    (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
-    (typed : HasTypeVQ P B Ψ Q C Γ Φ v a) (leaf : Leaf v) : HasTypeVQ P B' Ψ Q C Γ Φ v a := by
-  match typed with
-  | .V_Const valid =>
-    have transfer : ∀ c, ConstOK B c → ConstOK B' c := by
-      intro c valid
-      cases c <;> try exact valid
-      simpa only [ConstOK, ← kinds, ← content] using valid
-    exact .V_Const (transfer _ valid)
-  | .V_Bytes valid => exact .V_Bytes valid
-  | .V_ExternalHandle handle declaration found component resource count annotation =>
-    exact .V_ExternalHandle handle declaration found component resource count annotation
-  | .V_Normal original => exact .V_Normal (leaf_typing kinds content original leaf)
-  | .V_Sub original subtype wf sorted declared _ _ =>
-    exact .V_Sub₀ (leaf_typing kinds content original leaf) subtype.stripScope_nil wf sorted declared
-  | .V_Refine original sort term sorted wf entails declared pdeclared _ _ =>
-    exact .V_Refine₀ (leaf_typing kinds content original leaf) sort term sorted wf entails.stripScope_nil declared pdeclared
-  | .V_Var .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. |
-      .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. |
-      .V_CheckedRequest .. | .V_CheckedAt .. | .V_AtError .. | .V_Map .. | .V_Set .. |
-      .V_Dict .. | .V_Super .. | .V_Raise .. | .V_LocRef .. | .V_LocLazy .. | .V_Con .. |
-      .V_List .. =>
-    rcases leaf with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, _, same⟩ <;> cases same
-termination_by structural typed
-
-mutual
-  private theorem carrier {P B B' Ψ v a}
-      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
-      (typed : ExternalCarrier P B Ψ v a) : ExternalCarrier P B' Ψ v a := by
-    match typed with
-    | .scalar value =>
-      obtain ⟨c, same, _, _⟩ := value.canonical_scalar rfl
-      exact .scalar (leaf_typing kinds content value (Or.inl ⟨c, same⟩))
-    | .bytes value =>
-      obtain ⟨bytes, same⟩ := value.canonical_bytes rfl
-      exact .bytes (leaf_typing kinds content value (Or.inr (Or.inl ⟨bytes, same⟩)))
-    | .handle value =>
-      obtain ⟨handle, types, same⟩ := value.canonical_external rfl
-      exact .handle (leaf_typing kinds content value (Or.inr (Or.inr ⟨handle, types, same⟩)))
-    | .list values annotation => exact .list (each sat kinds content values) annotation
-    | .map keys values count key a b =>
-      exact .map (each sat kinds content keys) (each sat kinds content values) count (sat ▸ key) a b
-    | .set values key annotation => exact .set (each sat kinds content values) (sat ▸ key) annotation
-    | .data found count kind wf values annotation =>
-      exact .data found count kind wf (fields sat kinds content values) annotation
-    | .refined value annotation => exact .refined (carrier sat kinds content value) annotation
-  private theorem each {P B B' Ψ values a}
-      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
-      (typed : ExternalCarrierEach P B Ψ values a) : ExternalCarrierEach P B' Ψ values a := by
-    match typed with
-    | .nil => exact .nil
-    | .cons value rest => exact .cons (carrier sat kinds content value) (each sat kinds content rest)
-  private theorem fields {P B B' Ψ values types}
-      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
-      (typed : ExternalCarrierFields P B Ψ values types) : ExternalCarrierFields P B' Ψ values types := by
-    match typed with
-    | .nil => exact .nil
-    | .cons value rest => exact .cons (carrier sat kinds content value) (fields sat kinds content rest)
-end
-
 /-- ABI型で型付く値が持つ構文の形。atErrorの原入力の構造は制限しない。 -/
 inductive ABIValueShape : Val → Prop where
   | const (c) : ABIValueShape (.const c)
@@ -85,11 +21,42 @@ inductive ABIValueShape : Val → Prop where
   | set {values} : (∀ v ∈ values, ABIValueShape v) → ABIValueShape (.setV values)
 
 mutual
+  /-- 検査済みの要求の値（`groundVal`）は、ABI型の値の形を持つ。 -/
+  private theorem ground_shape : (v : Val) → groundVal v = true → ABIValueShape v
+    | .const c, _ => .const c
+    | .bytesV bs, _ => .bytes bs
+    | .list elems, h => .list (ground_shapes elems (by simpa only [groundVal] using h))
+    | .con _ _ args, h => .con (ground_shapes args (by
+        simp only [groundVal, Bool.and_eq_true] at h; exact h.2))
+    | .var _, h | .fnRef .., h | .prim .., h | .lam .., h | .dependentLam .., h | .closure .., h
+    | .op .., h | .raise .., h | .loc _, h | .mapV .., h | .setV _, h | .dict .., h | .super .., h
+    | .externalRef .., h | .externalHandle .., h | .pathBases _, h | .scopePattern _, h
+    | .checkedAt .., h | .atError _, h => by simp [groundVal] at h
+  private theorem ground_shapes : (vs : List Val) → groundVals vs = true → ∀ v ∈ vs, ABIValueShape v
+    | [], _ => fun _ member => nomatch member
+    | w :: ws, h => fun v member => by
+      have both : groundVal w = true ∧ groundVals ws = true := by
+        simpa only [groundVals, Bool.and_eq_true] using h
+      cases member with
+      | head => exact ground_shape w both.1
+      | tail _ member => exact ground_shapes ws both.2 v member
+end
+
+private theorem const_ok {B B' : Builtins}
+    (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent) :
+    ∀ c, ConstOK B c → ConstOK B' c := by
+  intro c valid
+  cases c <;> try exact valid
+  simpa only [ConstOK, ← kinds, ← content] using valid
+
+/- 同じ制約と値の分類を持つ表の間で、ABI型の値の型付けと、観測の像の型付けを移す。部分型と篩の主張の列の
+観測の像は、要求の値（`groundVal`）を持つ検査済みの対象を含むので、値の型付けと相互に移す。 -/
+mutual
   private theorem payload_typing {P B B' Ψ Q C Γ Φ v a}
       (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
       (typed : HasTypeVQ P B Ψ Q C Γ Φ v a) (shape : ABIValueShape v) : HasTypeVQ P B' Ψ Q C Γ Φ v a := by
     match typed with
-    | .V_Const valid => exact leaf_typing kinds content (.V_Const valid) (Or.inl ⟨_,rfl⟩)
+    | .V_Const valid => exact .V_Const (const_ok kinds content _ valid)
     | .V_Bytes valid => exact .V_Bytes valid
     | .V_ExternalHandle handle declaration found component resource count annotation =>
       exact .V_ExternalHandle handle declaration found component resource count annotation
@@ -109,10 +76,12 @@ mutual
       cases shape with
       | list hv => exact .V_List (payload_each sat kinds content values hv) wf sorted declared
     | .V_Normal original => exact .V_Normal (payload_typing sat kinds content original shape)
-    | .V_Sub original subtype wf sorted declared _ _ =>
-      exact .V_Sub₀ (payload_typing sat kinds content original shape) subtype.stripScope_nil wf sorted declared
-    | .V_Refine original sort term sorted wf entails declared pdeclared _ _ =>
-      exact .V_Refine₀ (payload_typing sat kinds content original shape) sort term sorted wf entails.stripScope_nil declared pdeclared
+    | .V_Sub original subtype wf sorted declared claims justified =>
+      exact .V_Sub (payload_typing sat kinds content original shape) subtype wf sorted declared
+        (fun x member => obs_typing sat kinds content (claims x member)) justified
+    | .V_Refine original sort term sorted wf entails declared pdeclared claims justified =>
+      exact .V_Refine (payload_typing sat kinds content original shape) sort term sorted wf entails declared pdeclared
+        (fun x member => obs_typing sat kinds content (claims x member)) justified
     | .V_Var .. | .V_Lam .. | .V_DependentLam .. | .V_Closure .. | .V_Fun .. | .V_Prim .. |
         .V_Op .. | .V_OpR .. | .V_ExternalRef .. | .V_PathBases .. | .V_ScopePattern .. | .V_Checked .. |
         .V_CheckedRequest .. | .V_CheckedAt .. | .V_Dict .. | .V_Super .. | .V_Raise .. |
@@ -137,6 +106,100 @@ mutual
       exact .cons
         (payload_typing sat kinds content value (shape _ List.mem_cons_self))
         (payload_fields sat kinds content rest (fun v member => shape v (List.mem_cons_of_mem _ member)))
+  private theorem obs_typing {P B B' C Γ Φ t a}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : ObsTyped P B C Γ Φ t a) : ObsTyped P B' C Γ Φ t a := by
+    match typed with
+    | .O_Var found ordinary => exact .O_Var found ordinary
+    | .O_Const valid term => exact .O_Const (const_ok kinds content _ valid) term
+    | .O_Bytes valid => exact .O_Bytes valid
+    | .O_Con found count kind wf slots annotation =>
+      exact .O_Con found count kind wf (obs_slots sat kinds content slots) annotation
+    | .O_List each wf sorted declared => exact .O_List (obs_each sat kinds content each) wf sorted declared
+    | .O_Map keys values count key a b =>
+      exact .O_Map (obs_each sat kinds content keys) (obs_each sat kinds content values) count (sat ▸ key) a b
+    | .O_Set values key a => exact .O_Set (obs_each sat kinds content values) (sat ▸ key) a
+    | .O_Checked kind absent member range target =>
+      exact .O_Checked (kinds ▸ kind) (content ▸ absent) member range target
+    | .O_CheckedRequest kind found request ground target member range =>
+      exact .O_CheckedRequest (kinds ▸ kind) (content ▸ found)
+        (payload_typing sat kinds content request (ground_shape _ ground)) ground target member range
+    | .O_CheckedAt witness range => exact .O_CheckedAt (obs_witness sat kinds content witness) range
+    | .O_AtError declared => exact .O_AtError declared
+    | .O_Sub original subtype wf sorted declared claims justified =>
+      exact .O_Sub (obs_typing sat kinds content original) subtype wf sorted declared
+        (fun x member => obs_typing sat kinds content (claims x member)) justified
+    | .O_Normal original => exact .O_Normal (obs_typing sat kinds content original)
+    | .O_Refine original sort sorted wf entails declared pdeclared claims justified =>
+      exact .O_Refine (obs_typing sat kinds content original) sort sorted wf entails declared pdeclared
+        (fun x member => obs_typing sat kinds content (claims x member)) justified
+  private theorem obs_slots {P B B' C Γ Φ ss as}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : ObsSlots P B C Γ Φ ss as) : ObsSlots P B' C Γ Φ ss as := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome value rest => exact .consSome (obs_typing sat kinds content value) (obs_slots sat kinds content rest)
+    | .consNone hidden rest => exact .consNone hidden (obs_slots sat kinds content rest)
+  private theorem obs_each {P B B' C Γ Φ ss a}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : ObsEach P B C Γ Φ ss a) : ObsEach P B' C Γ Φ ss a := by
+    match typed with
+    | .nil => exact .nil
+    | .consSome value rest => exact .consSome (obs_typing sat kinds content value) (obs_each sat kinds content rest)
+    | .consNone hidden rest => exact .consNone hidden (obs_each sat kinds content rest)
+  private theorem obs_witness {P B B' Ψ o k range snapshot target request}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : CheckedWitness P B Ψ o k range snapshot target request) :
+      CheckedWitness P B' Ψ o k range snapshot target request := by
+    match typed with
+    | .plain kind absent same member target => exact .plain (kinds ▸ kind) (content ▸ absent) same member target
+    | .request kind found value ground target member =>
+      exact .request (kinds ▸ kind) (content ▸ found)
+        (payload_typing sat kinds content value (ground_shape _ ground)) ground target member
+end
+
+private def Leaf (v : Val) : Prop :=
+  (∃ c, v = .const c) ∨ (∃ bytes, v = .bytesV bytes) ∨ (∃ handle types, v = .externalHandle handle types)
+
+private theorem leaf_shape {v : Val} (leaf : Leaf v) : ABIValueShape v := by
+  rcases leaf with ⟨c, rfl⟩ | ⟨bytes, rfl⟩ | ⟨handle, types, rfl⟩
+  · exact .const c
+  · exact .bytes bytes
+  · exact .handle handle types
+
+mutual
+  private theorem carrier {P B B' Ψ v a}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : ExternalCarrier P B Ψ v a) : ExternalCarrier P B' Ψ v a := by
+    match typed with
+    | .scalar value =>
+      obtain ⟨c, same, _, _⟩ := value.canonical_scalar rfl
+      exact .scalar (payload_typing sat kinds content value (leaf_shape (Or.inl ⟨c, same⟩)))
+    | .bytes value =>
+      obtain ⟨bytes, same⟩ := value.canonical_bytes rfl
+      exact .bytes (payload_typing sat kinds content value (leaf_shape (Or.inr (Or.inl ⟨bytes, same⟩))))
+    | .handle value =>
+      obtain ⟨handle, types, same⟩ := value.canonical_external rfl
+      exact .handle (payload_typing sat kinds content value (leaf_shape (Or.inr (Or.inr ⟨handle, types, same⟩))))
+    | .list values annotation => exact .list (each sat kinds content values) annotation
+    | .map keys values count key a b =>
+      exact .map (each sat kinds content keys) (each sat kinds content values) count (sat ▸ key) a b
+    | .set values key annotation => exact .set (each sat kinds content values) (sat ▸ key) annotation
+    | .data found count kind wf values annotation =>
+      exact .data found count kind wf (fields sat kinds content values) annotation
+    | .refined value annotation => exact .refined (carrier sat kinds content value) annotation
+  private theorem each {P B B' Ψ values a}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : ExternalCarrierEach P B Ψ values a) : ExternalCarrierEach P B' Ψ values a := by
+    match typed with
+    | .nil => exact .nil
+    | .cons value rest => exact .cons (carrier sat kinds content value) (each sat kinds content rest)
+  private theorem fields {P B B' Ψ values types}
+      (sat : B.sat = B'.sat) (kinds : B.valKind = B'.valKind) (content : B.valContent = B'.valContent)
+      (typed : ExternalCarrierFields P B Ψ values types) : ExternalCarrierFields P B' Ψ values types := by
+    match typed with
+    | .nil => exact .nil
+    | .cons value rest => exact .cons (carrier sat kinds content value) (fields sat kinds content rest)
 end
 
 private theorem fields_payload {P B Ψ Q C Γ Φ vs as}
@@ -209,7 +272,7 @@ theorem abi_value_shape {P B Ψ Q component unit a v} (valid : P.VarianceValid)
       rw [keyEq] at keyTyped
       exact key_payload key (by simpa only [Ty.norm_idem] using keyTyped)
     · intro v member
-      exact ih (.V_Sub₀ (valuesTyped.member member) le valueAnn.wf valueAnn.sorted valueAnn.declared)
+      exact ih (.V_SubS (valuesTyped.member member) le valueAnn.wf valueAnn.sorted valueAnn.declared)
   | @flags unit d ts cs unique lower upper complete arity fields =>
     obtain ⟨values,rfl⟩ := typed.canonical_set rfl
     obtain ⟨a,w,elements,_,_,same,eq⟩ := typed.inv_setV rfl

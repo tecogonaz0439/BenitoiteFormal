@@ -5,6 +5,10 @@ namespace Benitoite.Release.Refinement.LegacyStateEmbeddingExamples
 noncomputable section
 open LegacyPatternExamples
 
+/-- 例の組み込みの表は値の仮定を満たす（制約は常に真、組み込みの関数は無い）。 -/
+private theorem value_assumptions (P : Program) : Builtins.ValueAssumptions P builtins := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> intros <;> simp_all [builtins]
+
 private abbrev U : Benitoite.Release.Ty := .base .unit
 private abbrev E : Benitoite.Release.Eff := .empty
 private abbrev S : Benitoite.Release.StoreTy := .empty
@@ -128,7 +132,7 @@ theorem no_embedded_guard {P : Program} {B : Builtins} {σ : PathEnv} {Ψ : Stor
   intro h
   generalize he : (.guardF (.lam ns ps body) Capture.empty arms next q :: k) = stack at h
   induction h with
-  | K_Sub _ _ ih => exact ih he
+  | K_Sub _ _ _ _ ih => exact ih he
   | @K_Guard R e v cap arms next body k a b Eb Re e1 Γ Φ Rs vs t as es arms0 L ρ obs input
       hc hv ho ha hl hAr hr hx heq hR ht heff hb hs hp hk had ih =>
     have hh := List.cons.inj he
@@ -182,11 +186,11 @@ theorem old_match_step : Benitoite.Release.Step oldProgram oldBuiltins
 theorem guard_embedding_accepted (σ : PathEnv) :
     ContTy (embedProgramWithKinds kinds oldProgram) builtins σ (embedStoreTy S) none (embedEff E)
       (embedCont guardStack) (embedTy (.base .boolean)) (embedTy U) (embedEff E) none :=
-  embedContTy kinds_wf tables guard_input
+  embedContTy kinds_wf tables (value_assumptions _) guard_input
 
 theorem state_embedding_accepted (σ : PathEnv) :
     StateTyE (embedProgramWithKinds kinds oldProgram) builtins σ (embedEff E) (embedState matchState) :=
-  embedStateTyE kinds_wf tables state_input
+  embedStateTyE kinds_wf tables (value_assumptions _) state_input
 
 theorem held_lambda_typed :
     HasTypeVQ (embedProgramWithKinds kinds oldProgram) builtins (embedStoreTy S) Qempty [] [] []
@@ -206,12 +210,12 @@ theorem state_typed_of_valid (σ : PathEnv) (valid : σ.Valid) :
 
 theorem empty_store_embedded (σ : PathEnv) :
     StoreOk (embedProgramWithKinds kinds oldProgram) builtins σ (embedStoreTy S) (embedStore Benitoite.Release.Store.empty) :=
-  embedStoreOk kinds_wf tables empty_store
+  embedStoreOk kinds_wf tables (value_assumptions _) empty_store
 
 theorem run_embedded (σ : PathEnv) :
     StateTyE (embedProgramWithKinds kinds oldProgram) builtins σ (embedEff E)
       (embedState (.run (.ret (.const .unit)) [] Benitoite.Release.Store.empty)) :=
-  embedStateTyE kinds_wf tables LegacyFullEmbeddingExamples.run_input
+  embedStateTyE kinds_wf tables (value_assumptions _) LegacyFullEmbeddingExamples.run_input
 
 theorem error_and_exit_embedded (σ : PathEnv) (rs : List ErrKind) (code : Int) :
     StateTyE (embedProgramWithKinds kinds oldProgram) builtins σ (embedEff E)
@@ -219,8 +223,8 @@ theorem error_and_exit_embedded (σ : PathEnv) (rs : List ErrKind) (code : Int) 
     StateTyE (embedProgramWithKinds kinds oldProgram) builtins σ (embedEff E)
       (embedState (.exit code rs [] Benitoite.Release.Store.empty)) := by
   obtain ⟨Ψ,R,a,b,e,e1,hk,store,body,sub,cont,closed,kclosed,μclosed⟩ := LegacyFullEmbeddingExamples.run_input
-  exact ⟨embedStateTyE kinds_wf tables ⟨Ψ,R,a,b,e,hk,store,cont,kclosed,μclosed⟩,
-    embedStateTyE kinds_wf tables ⟨Ψ,R,a,b,e,hk,store,cont,kclosed,μclosed⟩⟩
+  exact ⟨embedStateTyE kinds_wf tables (value_assumptions _) ⟨Ψ,R,a,b,e,hk,store,cont,kclosed,μclosed⟩,
+    embedStateTyE kinds_wf tables (value_assumptions _) ⟨Ψ,R,a,b,e,hk,store,cont,kclosed,μclosed⟩⟩
 
 private def listArms : List Benitoite.Release.Arm :=
   [.mk [⟨.list [.var] (some .skip) [],[0]⟩] none (.ret (.var 0)),
@@ -350,7 +354,7 @@ theorem list_lambda_state (σ : PathEnv) :
     StateTyE (embedProgramWithKinds kinds oldProgram) builtins σ (embedEff E) (embedState listState) ∧
     firstAlt (embedHeldVal (.list [functionValue])) [⟨.list [.var] (some .skip) [],[0]⟩] =
       some [embedHeldVal functionValue] := by
-  refine ⟨embedStateTyE kinds_wf tables list_state_input,?_⟩
+  refine ⟨embedStateTyE kinds_wf tables (value_assumptions _) list_state_input,?_⟩
   simp [firstAlt,matchVal,matchList,selectSlots,embedHeldVal,embedVal,embedVals,closeVal,closeVals]
 
 end

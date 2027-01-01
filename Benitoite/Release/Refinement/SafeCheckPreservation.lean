@@ -114,45 +114,6 @@ theorem ok_in_context {P B Ψ Q C Γ Φ u v} (hp : Declarations P)
   · simpa [Ty.subst,Ty.substAt,substTypeAt,Ty.bind,Ty.rawBind,typeEnvAt,nu]
       using (HasTypeVsQ.cons hv HasTypeVsQ.nil)
 
-/-- 一束縛を開くとき、普通の型の像だけから論理の移送を得る。 -/
-theorem open_transport {P B Ψ Q C Γ Φ v a}
-    (hv : HasTypeVQ P B Ψ Q C Γ Φ v a) :
-    Transport (valEnv (openValue v)) (Γ.extend a) (Φ.map Pred.lift) Γ Φ := by
-  have images : ∀ i b, (Γ.extend a)[i]? = some (some b) → b.Ordinary →
-      HasTypeVQ P B Ψ Q C Γ Φ (openValue v i) (substTyValues (openValue v) b) := by
-    intro i b hi ho
-    cases i with
-    | zero =>
-      simp only [Ctx.extend,List.getElem?_cons_zero,Option.some.injEq] at hi
-      cases hi
-      rw [Ty.openValue_shift]
-      exact hv.V_Normal
-    | succ i =>
-      simp only [Ctx.extend,List.getElem?_cons_succ,List.getElem?_map] at hi
-      obtain ⟨x,hx,he⟩ := Option.map_eq_some_iff.mp hi
-      cases x with
-      | none => cases he
-      | some t =>
-        cases he
-        rw [Ty.openValue_shift]
-        exact (HasTypeVQ.V_Var hx ((Ty.ordinary_shiftV _ _ _).mp ho)).V_Normal
-  refine ⟨?_,?_,(by intro i; simp [valEnv]),?_,valEnv_allSigs _ _⟩
-  · intro i b sort hi hb
-    exact (images i b hi hb.ordinary).observation (Ty.hasSort_bind hb (valEnv (openValue v)))
-  · intro i b hi ho t ht
-    exact (images i b hi ho).observation_references ht
-  · intro p hp
-    rcases List.mem_append.mp hp with hp | hp
-    · obtain ⟨i,b,q,hi,hq,rfl⟩ := Ctx.mem_facts.mp hp
-      have ht := images i b hi (Ty.assume_ordinary hq)
-      have he := ht.assume_optional (predBind (upValues (valEnv (openValue v)).values) q)
-        (Ty.assume_bind b (valEnv (openValue v)) (by intro i; simp [valEnv,Ty.core]) q hq)
-      change Entails [] .empty _ _ (predBind (valEnv (openValue v)).values (q.openOptional (some (.var i))))
-      rw [predBind_open_optional]
-      exact he
-    · obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
-      simpa only [Pred.openValue_lift] using Entails.hyp (List.mem_append_right Γ.facts hq)
-
 /-- primitive の値の型注釈は、周囲の文脈の形成を使わずに得られる。 -/
 theorem primitive_annotation {P B Ψ Q C Γ Φ w a b ts es rs}
     (typed : HasTypeVQ P B Ψ Q C Γ Φ w a)
@@ -175,26 +136,26 @@ theorem primitive_annotation {P B Ψ Q C Γ Φ w a b ts es rs}
 theorem check_contract_inputs {P B Ψ Q C Γ Φ t u v tel a e}
     (site : Site t u v)
     (ht : Ty.Annotation P C Γ t)
-    (relation : TelClosure P [] .empty Γ Φ (Ty.toTel ["value"] [t] (result u) Eff.empty) tel)
+    (relation : TelClosure.Scoped P B C Γ Φ (Ty.toTel ["value"] [t] (result u) Eff.empty) tel)
     (args : HasTypeTelArgsQ P B Ψ Q C Γ Φ [v] tel a e) :
-    HasTypeVQ P B Ψ Q C Γ Φ v t ∧ Ty.LeQ P [] .empty Γ Φ (result u) a := by
+    HasTypeVQ P B Ψ Q C Γ Φ v t ∧ Ty.ScopedLe P B C Γ Φ (result u) a := by
   have wu : (result u).WF 0 0 0 := ⟨site.expectedWF,trivial,trivial⟩
-  change TelClosure P [] .empty Γ Φ (.param "value" t (.done ((result u).shiftV 1 0) (Eff.empty.shiftV 1 0))) tel at relation
+  obtain ⟨vs,hvs,relation⟩ := relation
+  change TelClosure P [] _ Γ Φ (.param "value" t (.done ((result u).shiftV 1 0) (Eff.empty.shiftV 1 0))) tel at relation
   rw [Ty.shiftV_of_wf_zero wu] at relation
-  obtain ⟨y,tail,_,rfl,hy,_,rest⟩ := relation.param_inputs
+  obtain ⟨y,tail,cs,rfl,hy,hcs,rest⟩ := relation.param_inputs
   cases args with
   | param ann hv args =>
-    obtain ⟨z,f,rfl,le,cov⟩ := (rest.toScope_nil (B := .empty)).done_outputs
+    obtain ⟨z,f,rfl,le,cov⟩ := rest.done_outputs
     simp only [Tel.bind_done] at args
     cases args
-    refine ⟨hv.V_Sub₀ hy ht.wf ht.sorted ht.declared,?_⟩
-    have h := le.bind (valEnv (openValue v)) (open_transport hv) (ScopeLe.refl _)
+    refine ⟨HasTypeVQ.V_Sub hv hy ht.wf ht.sorted ht.declared hvs.1 hvs.2,?_⟩
+    have h := le.openScoped ann hvs hcs hv
     rw [←valEnv_openValue]
-    change Ty.LeQ P [] .empty Γ Φ _ (substTyValues (openValue v) z)
+    change Ty.ScopedLe P B C Γ Φ _ (substTyValues (openValue v) z)
     have closed : substTyValues (openValue v) (result u) = result u := by
       rw [Ty.subst_values_of_wf_zero wu]
       simp [result,Ty.norm,Ty.normTys,site.normalExpected,errorType]
-    change Ty.LeQ P [] .empty Γ Φ (substTyValues (openValue v) (result u)) (substTyValues (openValue v) z) at h
     simpa only [closed] using h
 
 /-- primitive の適用結果の注釈は、周囲の形成を使わずに得られる。 -/
@@ -224,14 +185,14 @@ theorem check_typed_in_context {P B Ψ Q C Γ Φ R Δ t u v a ε}
   have outAnn := primitive_call_annotation typed rfl
   have inputs : ∃ tel r e,
       HasTypeVQ P B Ψ Q C Γ Φ (.prim PublicNames.checkName [t,u] [] []) (.dependentFn tel) ∧
-      HasTypeTelArgsQ P B Ψ Q C Γ Φ [v] tel r e ∧ Ty.LeQ P [] .empty Γ Φ r a := by
+      HasTypeTelArgsQ P B Ψ Q C Γ Φ [v] tel r e ∧ Ty.ScopedLe P B C Γ Φ r a := by
     rcases typed.inv_app rfl with ⟨ns,ps,r,e,hf,args,le,_⟩ | ⟨tel,r,e,hf,args,le,_⟩
     · have ann := primitive_annotation hf rfl
       have tel := args.toTel_in_context ann
       have same := Ty.norm_toTel (r := r.norm) (e := Eff.norm e) ann.norm.wf.1
       have fann := ann.norm.toTel
       refine ⟨_,_,_,hf.V_Sub₀ (.convert ?_) fann.wf fann.sorted fann.declared,tel,
-        .trans (.convert (Ty.norm_idem _)) le⟩
+        Ty.ScopedLe.le_trans (.convert (Ty.norm_idem _)) le⟩
       exact (Ty.norm_idem _).symm.trans same.symm
     · exact ⟨tel,r,e,hf,args,le⟩
   obtain ⟨tel,r,e,hfun,args,le⟩ := inputs
@@ -253,7 +214,7 @@ theorem check_typed_in_context {P B Ψ Q C Γ Φ R Δ t u v a ε}
   have hempty : Eff.Covers Γ Φ ε Eff.empty :=
     ⟨fun _ h => by simp [Eff.empty,Eff.mem,Eff.test,Eff.atoms] at h,
       fun _ h => by simp [Eff.empty,Eff.memFail,Eff.fails] at h⟩
-  exact .C_Sub₀ (.C_Return vok) (step.trans le) hempty outAnn.wf outAnn.sorted outAnn.declared
+  exact .C_SubS (.C_Return vok) (step.trans le) hempty outAnn.wf outAnn.sorted outAnn.declared
 
 /-- 消去は網羅性が読むガードなしのパターン列を保つ。 -/
 theorem Arms.unguarded {as bs} (h : Arms as bs) : unguardedPats as = unguardedPats bs := by

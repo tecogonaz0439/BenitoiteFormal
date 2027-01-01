@@ -134,7 +134,7 @@ private theorem list_contents {P B Ψ a v} (ha : Ty.Annotation P [] [] a)
     (typed : HasTypeVQ P B Ψ Qempty [] [] [] v (.list a)) :
     ∃ xs, v = .list xs ∧ HasTypeEachQ P B Ψ Qempty [] [] [] xs a := by
   obtain ⟨xs,b,rfl,hs,le⟩ := typed.canonical_list rfl
-  exact ⟨xs,rfl,each_elements (fun x hx => .V_Sub₀ (hs.member hx) le ha.wf ha.sorted ha.declared)⟩
+  exact ⟨xs,rfl,each_elements (fun x hx => .V_SubS (hs.member hx) le ha.wf ha.sorted ha.declared)⟩
 
 private theorem key_code {P B Ψ a v} (table : StandardKeyTyping.Table P B)
     (valid : P.VarianceValid) (typed : HasTypeVQ P B Ψ Qempty [] [] [] v a)

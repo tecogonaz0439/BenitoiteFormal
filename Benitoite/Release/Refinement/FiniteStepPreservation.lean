@@ -12,6 +12,7 @@ theorem StateTyR.step_preserved {P B σ Eb A source event dest}
     (state : StateTyR P B σ Eb A source) (step : Step P B σ source event dest) :
     StateTyR P B σ Eb A dest := by
   have hsub := hB.toSubstitutionAssumptions
+  have hval := hB.values
   cases step
   all_goals
     first

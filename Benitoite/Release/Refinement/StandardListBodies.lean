@@ -554,7 +554,7 @@ theorem list_append_reached_typed {P B σ Eb source events q k μ U acc y}
           intro elements
           cases elements with
           | cons hx hxs =>
-            exact .cons (.V_Sub₀ hx le ann.norm.wf ann.norm.sorted ann.norm.declared) (ih hxs)
+            exact .cons (.V_SubS hx le ann.norm.wf ann.norm.sorted ann.norm.declared) (ih hxs)
       exact ⟨Ψ,store,valueTyped,convertEach acc each⟩
 
 example {P B σ Eb source events q k μ}

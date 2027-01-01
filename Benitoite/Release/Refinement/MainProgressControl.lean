@@ -26,24 +26,24 @@ theorem ContTy.drop_cell {P B σ Ψ R ε l k a b Eb Re}
   generalize hk : Frame.drop l :: k = ks at h
   induction h with
   | K_Drop hl _ _ _ => cases hk; exact ⟨_,_,_,_,hl⟩
-  | K_Sub _ _ ih => exact ih hk
+  | K_Sub _ _ _ _ ih => exact ih hk
   | _ => cases hk
 
 /-- guard の枠へ返す閉じた値は真偽の定数である。 -/
 theorem ContTy.guard_boolean {P B σ Ψ R ε v cap arms next body k a b Eb Re w x}
     (h : ContTy P B σ Ψ R ε (.guardF v cap arms next body :: k) a b Eb Re)
-    (hw : HasTypeVQ P B Ψ Qempty [] [] [] w x) (hle : Ty.LeQ P [] .empty [] [] x a) :
+    (hw : HasTypeVQ P B Ψ Qempty [] [] [] w x) (hle : Ty.ScopedLe P B [] [] [] x a) :
     ∃ c, w = .const (.boolean c) := by
   generalize hk : Frame.guardF v cap arms next body :: k = ks at h
   induction h generalizing x with
   | K_Guard _ _ _ _ _ _ _ _ _ _ _ _ hb _ _ _ _ _ =>
     cases hk
     have hi := hb.input_annotation
-    have hv := HasTypeVQ.V_Sub₀ hw hle hi.wf hi.sorted hi.declared
+    have hv := HasTypeVQ.V_SubS hw hle hi.wf hi.sorted hi.declared
     cases hb
     exact hv.canonical_boolean (by
       simp [Capture.closeTy,substTyValues,Ty.bind,Ty.rawBind,Ty.core,Ty.norm])
-  | K_Sub _ hsub ih => exact ih hw (hle.trans hsub) hk
+  | K_Sub _ hsub hvs hs ih => exact ih hw (hle.trans (.intro hsub hvs hs)) hk
   | _ => cases hk
 
 /-! ## 値・escape・失敗・終了の状態 -/
@@ -240,7 +240,7 @@ theorem StateTyE.match_progress {P B σ Eb v cap arms next k μ}
   have hpref : MatchPrefix v arms next := by
     obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,hp,_⟩ := h; exact hp
   obtain ⟨Ψ,R,Γ,Φ,Rs,root,obs,arms0,input,result,effects,L,ρ,hs,hc,hroot,_,harms,hex,_,
-    harmsEq,hv,_⟩ := h.match_inputs
+    harmsEq,hv,_⟩ := h.match_inputs hB.values
   have hvt := close_value_typed (hranges := hstateRanges.2.1) hP hPB hB hs.wf hs.sorted hs.declared hc hroot
   obtain ⟨p,hp,hpm⟩ := Capture.typed_coverage hPB.variance hvt hex
   rw [←hv] at hpm

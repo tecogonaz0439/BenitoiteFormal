@@ -143,18 +143,19 @@ theorem GuardBodyTy.of_true {P B Ψ R body input a e}
       rfl
     rw [he] at hv
     have hv' := HasTypeVQ.V_Sub₀ hv (.convert (Ty.norm_idem _)) hg'.wf hg'.sorted hg'.declared
-    have hfact : Entails [] .empty [] [] (q.open (.boolean true)) := by
-      apply Entails.of_conjuncts
-      intro r hr
-      rw [Pred.open,Pred.conjuncts_bind] at hr
-      obtain ⟨s,hs,rfl⟩ := List.mem_map.mp hr
-      exact hv'.facts rfl s (by
-        rw [Ty.assume_refined (by simp [BooleanTy,Ty.Ordinary,Ordinary,Ty.core])]
-        exact List.mem_append_right _ hs)
-    have hp : Entails [] .empty [] [] (predBind (valEnv cap.env).values (p.open (.boolean true))) := by
+    have hfact : Ctx.Derives P B Ψ Qempty [] [] [] (q.open (.boolean true)) := by
+      obtain ⟨ws, hws, hall⟩ := Ctx.Derives.collect (f := fun r => r)
+        (ps := (q.open (.boolean true)).conjuncts) (fun r hr => by
+          rw [Pred.open,Pred.conjuncts_bind] at hr
+          obtain ⟨s,hs,rfl⟩ := List.mem_map.mp hr
+          exact hv'.facts rfl s (by
+            rw [Ty.assume_refined (by simp [BooleanTy,Ty.Ordinary,Ordinary,Ty.core])]
+            exact List.mem_append_right _ hs))
+      exact ⟨ws, hws, Entails.of_conjuncts hall⟩
+    have hp : Ctx.Derives P B Ψ Qempty [] [] [] (predBind (valEnv cap.env).values (p.open (.boolean true))) := by
       rw [predBind_open_of_some _ p (.boolean true) (.boolean true) rfl]
       exact hfact
-    have hcap := hc.addEntailed (hg.open_boolean true) hp
+    have hcap := hc.addDerived (hg.open_boolean true) hp
     have hh := ClosureTy.capture_resolved_closed hcap hb hl ha hR hr
     rwa [←hcode] at hh
 
@@ -162,15 +163,15 @@ private theorem ContTy.guard_true_inv {P B σ Ψ R ε ks input b Eb Re a}
     (h : ContTy P B σ Ψ R ε ks input b Eb Re) {v cap arms next body k}
     (hframes : ks = .guardF v cap arms next body :: k)
     (hv : HasTypeV P B Ψ [] [] [] (.const (.boolean true)) a)
-    (hle : Ty.LeQ P [] .empty [] [] a input) :
+    (hle : Ty.ScopedLe P B [] [] [] a input) :
     ∃ R' ε' t e, ClosureTy P B Ψ [] R' body t e ∧ Eff.Sub e ε' ∧
       ContTy P B σ Ψ R' ε' k t b Eb Re := by
   match h with
   | .K_Guard hc hv' ho har hl hea hr hx hev hR hat het hb he hp hk had =>
     cases hframes
     have hi := hb.input_annotation
-    exact ⟨_,_,_,_,hb.of_true (.V_Sub₀ hv hle hi.wf hi.sorted hi.declared),he,hk⟩
-  | .K_Sub hk hsub => exact hk.guard_true_inv hframes hv (.trans hle hsub)
+    exact ⟨_,_,_,_,hb.of_true (.V_SubS hv hle hi.wf hi.sorted hi.declared),he,hk⟩
+  | .K_Sub hk hsub hvs hs => exact hk.guard_true_inv hframes hv (hle.trans (.intro hsub hvs hs))
   | .K_Empty .. | .K_Let .. | .K_Mark .. | .K_Update .. | .K_Release .. |
     .K_Handle .. | .K_Handle_Fail .. | .K_Drop .. => cases hframes
 termination_by structural h
@@ -178,7 +179,7 @@ termination_by structural h
 theorem ContTy.guard_true {P B σ Ψ R ε v cap arms next body k input b Eb Re a}
     (h : ContTy P B σ Ψ R ε (.guardF v cap arms next body :: k) input b Eb Re)
     (hv : HasTypeV P B Ψ [] [] [] (.const (.boolean true)) a)
-    (hle : Ty.LeQ P [] .empty [] [] a input) :
+    (hle : Ty.ScopedLe P B [] [] [] a input) :
     ∃ R' ε' t e, ClosureTy P B Ψ [] R' body t e ∧ Eff.Sub e ε' ∧
       ContTy P B σ Ψ R' ε' k t b Eb Re := h.guard_true_inv rfl hv hle
 
@@ -197,7 +198,7 @@ private theorem ContTy.guard_false_inv {P B σ Ψ R ε ks input b Eb Re}
     simp only [Comp.resolveLocals,HasTypeVQ.resolve_id hv,←hea] at hh
     rw [hat,het] at hh
     exact ⟨_,_,_,_,⟨_,hev,hh⟩,he,hk,hp⟩
-  | .K_Sub hk hsub => exact hk.guard_false_inv hframes
+  | .K_Sub hk .. => exact hk.guard_false_inv hframes
   | .K_Empty .. | .K_Let .. | .K_Mark .. | .K_Update .. | .K_Release .. |
     .K_Handle .. | .K_Handle_Fail .. | .K_Drop .. => cases hframes
 termination_by structural h
@@ -311,33 +312,34 @@ theorem Ty.LeQ.under_params {Γ Φ a b} (h : Ty.LeQ P L A Γ Φ a b) (ps : List 
     (renameTy (shiftIndex ps.length 0) a) (renameTy (shiftIndex ps.length 0) b) at hh
   rwa [renameTy_shiftIndex] at hh
 
-/-- 全腕の期待型と効果を拡大する。追加した経路条件も同じ導出で読む。 -/
+/-- 全腕の期待型と効果を拡大する。追加した経路条件も同じ導出で読む。範囲の主張の列は腕の束縛の下へずらす。 -/
 theorem HasTypeArmsQ.sub_result {P B Ψ Q C Γ Φ R obs arms a b e L b' e'}
-    (h : HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L)
-    (hle : Ty.LeQ P [] .empty Γ Φ b b') (he : Eff.Covers Γ Φ e' e) (ha : Ty.Annotation P C Γ b') :
+    (hA : Builtins.ValueAssumptions P B) (h : HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b e L)
+    (hle : Ty.ScopedLe P B C Γ Φ b b') (he : Eff.Covers Γ Φ e' e) (ha : Ty.Annotation P C Γ b') :
     HasTypeArmsQ P B Ψ Q C Γ Φ R obs arms a b' e' L := by
   match h with
   | .nil _ => exact .nil ha
   | .plain (δ := δ) (alts := alts) (links := links) hp hvf hfw hw hb hs =>
-    have hlem := hle.weaken_conditions (Ξ := pathFacts obs (matchedTests alts) ++ Φ)
-      (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_append_right _ hp)))
-    have hlee := hle.weaken_conditions (Ξ := pathFacts obs (excludedTests alts) ++ Φ)
-      (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_append_right _ hp)))
+    have hlem := hle.weaken_mem (Ξ := pathFacts obs (matchedTests alts) ++ Φ)
+      (fun q hq => (List.mem_append.mp hq).elim (List.mem_append_left _) fun h => List.mem_append_right _ (List.mem_append_right _ h))
+    have hlee := hle.weaken_mem (Ξ := pathFacts obs (excludedTests alts) ++ Φ)
+      (fun q hq => (List.mem_append.mp hq).elim (List.mem_append_left _) fun h => List.mem_append_right _ (List.mem_append_right _ h))
     have ha' := (ShiftMap.outer Γ δ).annotation ha
-    have hbody := (hlem.under_params δ).weaken_conditions
+    have hbody := (hlem.under_params hA δ).weaken_mem
       (Ξ := fieldFacts δ.length obs links ++ liftMany δ.length (pathFacts obs (matchedTests alts) ++ Φ))
-      (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_append_right _ hp)))
-    exact .plain hp hvf hfw hw (.C_Sub₀ hb hbody (he.shiftV _ _)
-      ha'.wf ha'.sorted ha'.declared) (hs.sub_result hlee he ha)
+      (fun q hq => (List.mem_append.mp hq).elim (List.mem_append_left _) fun h => List.mem_append_right _ (List.mem_append_right _ h))
+    exact .plain hp hvf hfw hw (.C_SubS hb hbody (he.shiftV _ _)
+      ha'.wf ha'.sorted ha'.declared) (hs.sub_result hA hlee he ha)
   | .guarded (δ := δ) (alts := alts) (p := p) (links := links) hp hvf hfw hw hgp hg hb hs =>
-    have hlem := hle.weaken_conditions (Ξ := pathFacts obs (matchedTests alts) ++ Φ)
-      (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_append_right _ hp)))
-    have hbody := (hlem.under_params δ).weaken_conditions
+    have hlem := hle.weaken_mem (Ξ := pathFacts obs (matchedTests alts) ++ Φ)
+      (fun q hq => (List.mem_append.mp hq).elim (List.mem_append_left _) fun h => List.mem_append_right _ (List.mem_append_right _ h))
+    have hbody := (hlem.under_params hA δ).weaken_mem
       (Ξ := p.open (.boolean true) :: (fieldFacts δ.length obs links ++ liftMany δ.length (pathFacts obs (matchedTests alts) ++ Φ)))
-      (by intro p hp; exact .hyp (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_append_right _ hp))))
+      (fun q hq => (List.mem_append.mp hq).elim (List.mem_append_left _) fun h =>
+        List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_append_right _ h)))
     have ha' := (ShiftMap.outer Γ δ).annotation ha
-    exact .guarded hp hvf hfw hw hgp hg (.C_Sub₀ hb hbody (he.shiftV _ _) ha'.wf ha'.sorted ha'.declared)
-      (hs.sub_result hle he ha)
+    exact .guarded hp hvf hfw hw hgp hg (.C_SubS hb hbody (he.shiftV _ _) ha'.wf ha'.sorted ha'.declared)
+      (hs.sub_result hA hle he ha)
 termination_by structural h
 
 theorem HasTypeArmsQ.normal_result {P B Ψ Q C Γ Φ R obs arms a b e L}
