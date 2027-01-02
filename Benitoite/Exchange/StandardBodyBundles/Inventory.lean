@@ -68,7 +68,7 @@ def rows : List Row := [
   ⟨"fn:824", "Json.asArray", .function⟩,
   ⟨"fn:825", "Json.asObject", .function⟩,
   ⟨"fn:826", "Show[ParseError].show", .method⟩,
-  ⟨"impl:8920", "Show[ParseError] supers", .implementation⟩,
+  ⟨"impl:8876", "Show[ParseError] supers", .implementation⟩,
   -- Test.Property
   ⟨"fn:981", "Property.Counterexample.libraryVersion", .accessor⟩,
   ⟨"fn:985", "Property.constant", .function⟩,
@@ -102,15 +102,15 @@ def rows : List Row := [
   ⟨"fn:744", "Monad[List].flatMap", .method⟩,
   ⟨"fn:746", "Foldable[List].fold", .method⟩,
   ⟨"fn:747", "Traversable[List].traverse", .method⟩,
-  ⟨"impl:7726", "Applicative[Option] supers", .implementation⟩,
-  ⟨"impl:7752", "Monad[Option] supers", .implementation⟩,
-  ⟨"impl:7789", "Foldable[Option] supers", .implementation⟩,
-  ⟨"impl:7838", "Traversable[Option] supers", .implementation⟩,
-  ⟨"impl:7863", "Functor[List] supers", .implementation⟩,
-  ⟨"impl:7902", "Applicative[List] supers", .implementation⟩,
-  ⟨"impl:7980", "Monad[List] supers", .implementation⟩,
-  ⟨"impl:8057", "Foldable[List] supers", .implementation⟩,
-  ⟨"impl:8090", "Traversable[List] supers", .implementation⟩]
+  ⟨"impl:7694", "Applicative[Option] supers", .implementation⟩,
+  ⟨"impl:7720", "Monad[Option] supers", .implementation⟩,
+  ⟨"impl:7757", "Foldable[Option] supers", .implementation⟩,
+  ⟨"impl:7806", "Traversable[Option] supers", .implementation⟩,
+  ⟨"impl:7831", "Functor[List] supers", .implementation⟩,
+  ⟨"impl:7870", "Applicative[List] supers", .implementation⟩,
+  ⟨"impl:7948", "Monad[List] supers", .implementation⟩,
+  ⟨"impl:8025", "Foldable[List] supers", .implementation⟩,
+  ⟨"impl:8058", "Traversable[List] supers", .implementation⟩]
 
 /-- 旧核の本体を持つ行と核の鍵（旧核の b076〜b084）。 -/
 def core : List (String × String) := [
@@ -309,7 +309,7 @@ def rows : List Row := [
   ⟨"fn:1202", "NonEmptyList.tail", .function⟩,
   ⟨"fn:1203", "NonEmptyList.map", .function⟩,
   ⟨"fn:1204", "Show[EmptyListError].show", .method⟩,
-  ⟨"impl:15323", "Show[EmptyListError] supers", .implementation⟩,
+  ⟨"impl:15277", "Show[EmptyListError] supers", .implementation⟩,
   -- Pair（旧核の本体を持つ）
   ⟨"fn:242", "Pair.first", .function⟩,
   ⟨"fn:243", "Pair.second", .function⟩,
@@ -350,16 +350,16 @@ def rows : List Row := [
   ⟨"fn:701", "Show[Byte].show", .method⟩,
   ⟨"fn:702", "Show[Character].show", .method⟩,
   ⟨"fn:703", "Show[String].show", .method⟩,
-  ⟨"impl:6619", "Show[Integer16] supers", .implementation⟩,
-  ⟨"impl:6632", "Show[Integer32] supers", .implementation⟩,
-  ⟨"impl:6645", "Show[UnsignedInteger16] supers", .implementation⟩,
-  ⟨"impl:6658", "Show[UnsignedInteger32] supers", .implementation⟩,
-  ⟨"impl:6671", "Show[UnsignedInteger64] supers", .implementation⟩,
-  ⟨"impl:6684", "Show[Float32] supers", .implementation⟩,
-  ⟨"impl:6697", "Show[Decimal] supers", .implementation⟩,
-  ⟨"impl:6710", "Show[Byte] supers", .implementation⟩,
-  ⟨"impl:6723", "Show[Character] supers", .implementation⟩,
-  ⟨"impl:6736", "Show[String] supers", .implementation⟩]
+  ⟨"impl:6587", "Show[Integer16] supers", .implementation⟩,
+  ⟨"impl:6600", "Show[Integer32] supers", .implementation⟩,
+  ⟨"impl:6613", "Show[UnsignedInteger16] supers", .implementation⟩,
+  ⟨"impl:6626", "Show[UnsignedInteger32] supers", .implementation⟩,
+  ⟨"impl:6639", "Show[UnsignedInteger64] supers", .implementation⟩,
+  ⟨"impl:6652", "Show[Float32] supers", .implementation⟩,
+  ⟨"impl:6665", "Show[Decimal] supers", .implementation⟩,
+  ⟨"impl:6678", "Show[Byte] supers", .implementation⟩,
+  ⟨"impl:6691", "Show[Character] supers", .implementation⟩,
+  ⟨"impl:6704", "Show[String] supers", .implementation⟩]
 
 /-- 旧核の本体を持つ行と核の鍵（共有の対応表 `coreLinks` の組）。 -/
 def core : List (String × String) := [
@@ -422,16 +422,16 @@ def rows : List Row := [
   ⟨"fn:535", "ToLogValue[UnsignedInteger16].toLogValue", .method⟩,
   ⟨"fn:536", "ToLogValue[UnsignedInteger32].toLogValue", .method⟩,
   ⟨"fn:537", "ToLogValue[Float32].toLogValue", .method⟩,
-  ⟨"impl:4538", "ToLogValue[Integer] supers", .implementation⟩,
-  ⟨"impl:4551", "ToLogValue[UnsignedInteger64] supers", .implementation⟩,
-  ⟨"impl:4564", "ToLogValue[Float] supers", .implementation⟩,
-  ⟨"impl:4579", "ToLogValue[Integer8] supers", .implementation⟩,
-  ⟨"impl:4594", "ToLogValue[Integer16] supers", .implementation⟩,
-  ⟨"impl:4609", "ToLogValue[Integer32] supers", .implementation⟩,
-  ⟨"impl:4624", "ToLogValue[Byte] supers", .implementation⟩,
-  ⟨"impl:4639", "ToLogValue[UnsignedInteger16] supers", .implementation⟩,
-  ⟨"impl:4654", "ToLogValue[UnsignedInteger32] supers", .implementation⟩,
-  ⟨"impl:4669", "ToLogValue[Float32] supers", .implementation⟩,
+  ⟨"impl:4531", "ToLogValue[Integer] supers", .implementation⟩,
+  ⟨"impl:4544", "ToLogValue[UnsignedInteger64] supers", .implementation⟩,
+  ⟨"impl:4557", "ToLogValue[Float] supers", .implementation⟩,
+  ⟨"impl:4572", "ToLogValue[Integer8] supers", .implementation⟩,
+  ⟨"impl:4587", "ToLogValue[Integer16] supers", .implementation⟩,
+  ⟨"impl:4602", "ToLogValue[Integer32] supers", .implementation⟩,
+  ⟨"impl:4617", "ToLogValue[Byte] supers", .implementation⟩,
+  ⟨"impl:4632", "ToLogValue[UnsignedInteger16] supers", .implementation⟩,
+  ⟨"impl:4647", "ToLogValue[UnsignedInteger32] supers", .implementation⟩,
+  ⟨"impl:4662", "ToLogValue[Float32] supers", .implementation⟩,
   -- Option
   ⟨"fn:224", "Option.map", .function⟩,
   ⟨"fn:225", "Option.andThen", .function⟩,
@@ -481,16 +481,16 @@ def rows : List Row := [
   ⟨"fn:711", "Order[Float].compare", .method⟩,
   ⟨"fn:712", "Order[Integer8].compare", .method⟩,
   ⟨"fn:713", "Order[Integer16].compare", .method⟩,
-  ⟨"impl:6752", "Show[Boolean] supers", .implementation⟩,
-  ⟨"impl:6763", "Show[Unit] supers", .implementation⟩,
-  ⟨"impl:6797", "Show[List[T]] supers", .implementation⟩,
-  ⟨"impl:6828", "Show[Option[T]] supers", .implementation⟩,
-  ⟨"impl:6864", "Show[Pair[A, B]] supers", .implementation⟩,
-  ⟨"impl:6911", "Show[Triple[A, B, C]] supers", .implementation⟩,
-  ⟨"impl:6937", "Order[Integer] supers", .implementation⟩,
-  ⟨"impl:6984", "Order[Float] supers", .implementation⟩,
-  ⟨"impl:7010", "Order[Integer8] supers", .implementation⟩,
-  ⟨"impl:7036", "Order[Integer16] supers", .implementation⟩]
+  ⟨"impl:6720", "Show[Boolean] supers", .implementation⟩,
+  ⟨"impl:6731", "Show[Unit] supers", .implementation⟩,
+  ⟨"impl:6765", "Show[List[T]] supers", .implementation⟩,
+  ⟨"impl:6796", "Show[Option[T]] supers", .implementation⟩,
+  ⟨"impl:6832", "Show[Pair[A, B]] supers", .implementation⟩,
+  ⟨"impl:6879", "Show[Triple[A, B, C]] supers", .implementation⟩,
+  ⟨"impl:6905", "Order[Integer] supers", .implementation⟩,
+  ⟨"impl:6952", "Order[Float] supers", .implementation⟩,
+  ⟨"impl:6978", "Order[Integer8] supers", .implementation⟩,
+  ⟨"impl:7004", "Order[Integer16] supers", .implementation⟩]
 
 /-- 旧核の本体を持つ行と核の鍵（旧核の b016・b020・b025、b092〜b098、b117〜b126）。精密と通常の両方を持つ行は、
 共有の対応表と同じく精密側の鍵を使う。 -/
@@ -581,7 +581,7 @@ def rows : List Row := [
   ⟨"fn:950", "some", .function⟩,
   ⟨"fn:951", "array", .function⟩,
   ⟨"fn:952", "object", .function⟩,
-  ⟨"impl:10916", "Show[ConversionError] supers", .implementation⟩,
+  ⟨"impl:10868", "Show[ConversionError] supers", .implementation⟩,
   -- Regex
   ⟨"fn:832", "Regex.findAll", .function⟩,
   ⟨"fn:839", "Regex.replaceAll", .function⟩,
@@ -702,12 +702,12 @@ def rows : List Row := [
   ⟨"fn:745", "flatMapFrom", .function⟩,
   ⟨"fn:748", "traverseFrom", .function⟩,
   ⟨"fn:759", "appendToList", .function⟩,
-  ⟨"impl:6541", "Show[ScopeError] supers", .implementation⟩,
-  ⟨"impl:6554", "Show[IOError] supers", .implementation⟩,
-  ⟨"impl:6567", "Show[NetworkError] supers", .implementation⟩,
-  ⟨"impl:6580", "Show[Integer] supers", .implementation⟩,
-  ⟨"impl:6593", "Show[Float] supers", .implementation⟩,
-  ⟨"impl:6606", "Show[Integer8] supers", .implementation⟩,
+  ⟨"impl:6509", "Show[ScopeError] supers", .implementation⟩,
+  ⟨"impl:6522", "Show[IOError] supers", .implementation⟩,
+  ⟨"impl:6535", "Show[NetworkError] supers", .implementation⟩,
+  ⟨"impl:6548", "Show[Integer] supers", .implementation⟩,
+  ⟨"impl:6561", "Show[Float] supers", .implementation⟩,
+  ⟨"impl:6574", "Show[Integer8] supers", .implementation⟩,
   -- Trait（Order の実装 10 件）
   ⟨"fn:714", "Order[Integer32].compare", .method⟩,
   ⟨"fn:715", "Order[UnsignedInteger16].compare", .method⟩,
@@ -719,16 +719,16 @@ def rows : List Row := [
   ⟨"fn:721", "Order[Character].compare", .method⟩,
   ⟨"fn:722", "Order[String].compare", .method⟩,
   ⟨"fn:723", "Order[Boolean].compare", .method⟩,
-  ⟨"impl:7062", "Order[Integer32] supers", .implementation⟩,
-  ⟨"impl:7088", "Order[UnsignedInteger16] supers", .implementation⟩,
-  ⟨"impl:7114", "Order[UnsignedInteger32] supers", .implementation⟩,
-  ⟨"impl:7140", "Order[UnsignedInteger64] supers", .implementation⟩,
-  ⟨"impl:7187", "Order[Float32] supers", .implementation⟩,
-  ⟨"impl:7213", "Order[Decimal] supers", .implementation⟩,
-  ⟨"impl:7239", "Order[Byte] supers", .implementation⟩,
-  ⟨"impl:7265", "Order[Character] supers", .implementation⟩,
-  ⟨"impl:7291", "Order[String] supers", .implementation⟩,
-  ⟨"impl:7315", "Order[Boolean] supers", .implementation⟩]
+  ⟨"impl:7030", "Order[Integer32] supers", .implementation⟩,
+  ⟨"impl:7056", "Order[UnsignedInteger16] supers", .implementation⟩,
+  ⟨"impl:7082", "Order[UnsignedInteger32] supers", .implementation⟩,
+  ⟨"impl:7108", "Order[UnsignedInteger64] supers", .implementation⟩,
+  ⟨"impl:7155", "Order[Float32] supers", .implementation⟩,
+  ⟨"impl:7181", "Order[Decimal] supers", .implementation⟩,
+  ⟨"impl:7207", "Order[Byte] supers", .implementation⟩,
+  ⟨"impl:7233", "Order[Character] supers", .implementation⟩,
+  ⟨"impl:7259", "Order[String] supers", .implementation⟩,
+  ⟨"impl:7283", "Order[Boolean] supers", .implementation⟩]
 
 /-- 旧核の本体を持つ行と核の鍵（旧核の b108・b109・b010・b011）。精密と通常の両方を持つ行は精密側の鍵を引く。 -/
 def core : List (String × String) := [
@@ -774,7 +774,7 @@ def rows : List Row := [
   ⟨"fn:853", "Csv.ParseError.line", .accessor⟩,
   ⟨"fn:854", "Csv.ParseError.message", .accessor⟩,
   ⟨"fn:860", "Show[ParseError].show", .method⟩,
-  ⟨"impl:9551", "Show[ParseError] supers", .implementation⟩,
+  ⟨"impl:9505", "Show[ParseError] supers", .implementation⟩,
   -- String
   ⟨"fn:153", "String.PatternError.position", .accessor⟩,
   ⟨"fn:154", "String.PatternError.reason", .accessor⟩,
@@ -847,16 +847,16 @@ def rows : List Row := [
   ⟨"fn:732", "Semigroup[List[T]].combine", .method⟩,
   ⟨"fn:733", "Monoid[List[T]].empty", .method⟩,
   ⟨"fn:734", "Functor[Option].map", .method⟩,
-  ⟨"impl:7328", "Order[Unit] supers", .implementation⟩,
-  ⟨"impl:7350", "Order[List[T]] supers", .implementation⟩,
-  ⟨"impl:7474", "Order[Option[T]] supers", .implementation⟩,
-  ⟨"impl:7522", "Order[Pair[A, B]] supers", .implementation⟩,
-  ⟨"impl:7589", "Order[Triple[A, B, C]] supers", .implementation⟩,
-  ⟨"impl:7604", "Semigroup[String] supers", .implementation⟩,
-  ⟨"impl:7613", "Monoid[String] supers", .implementation⟩,
-  ⟨"impl:7634", "Semigroup[List[T]] supers", .implementation⟩,
-  ⟨"impl:7646", "Monoid[List[T]] supers", .implementation⟩,
-  ⟨"impl:7671", "Functor[Option] supers", .implementation⟩]
+  ⟨"impl:7296", "Order[Unit] supers", .implementation⟩,
+  ⟨"impl:7318", "Order[List[T]] supers", .implementation⟩,
+  ⟨"impl:7442", "Order[Option[T]] supers", .implementation⟩,
+  ⟨"impl:7490", "Order[Pair[A, B]] supers", .implementation⟩,
+  ⟨"impl:7557", "Order[Triple[A, B, C]] supers", .implementation⟩,
+  ⟨"impl:7572", "Semigroup[String] supers", .implementation⟩,
+  ⟨"impl:7581", "Monoid[String] supers", .implementation⟩,
+  ⟨"impl:7602", "Semigroup[List[T]] supers", .implementation⟩,
+  ⟨"impl:7614", "Monoid[List[T]] supers", .implementation⟩,
+  ⟨"impl:7639", "Functor[Option] supers", .implementation⟩]
 
 /-- 束7 には旧核の本体を持つ行がない。 -/
 def core : List (String × String) := []
@@ -907,8 +907,8 @@ def rows : List Row := [
   ⟨"fn:545", "Log.withAttributes", .function⟩,
   ⟨"fn:546", "Log.withTextLogger", .function⟩,
   ⟨"fn:547", "Log.withSinks", .function⟩,
-  ⟨"impl:4512", "ToLogValue[String] supers", .implementation⟩,
-  ⟨"impl:4525", "ToLogValue[Boolean] supers", .implementation⟩,
+  ⟨"impl:4505", "ToLogValue[String] supers", .implementation⟩,
+  ⟨"impl:4518", "ToLogValue[Boolean] supers", .implementation⟩,
   -- Range
   ⟨"fn:1168", "Show[RangeError].show", .method⟩,
   ⟨"fn:1189", "Range.indexValue", .function⟩,
@@ -917,13 +917,13 @@ def rows : List Row := [
   ⟨"fn:1193", "Range.getFrom", .function⟩,
   ⟨"fn:1194", "Show[LengthError].show", .method⟩,
   ⟨"fn:1195", "Show[IndexError].show", .method⟩,
-  ⟨"impl:14640", "Show[RangeError] supers", .implementation⟩,
-  ⟨"impl:15135", "Show[LengthError] supers", .implementation⟩,
-  ⟨"impl:15155", "Show[IndexError] supers", .implementation⟩,
+  ⟨"impl:14592", "Show[RangeError] supers", .implementation⟩,
+  ⟨"impl:15087", "Show[LengthError] supers", .implementation⟩,
+  ⟨"impl:15107", "Show[IndexError] supers", .implementation⟩,
   -- Refinement
   ⟨"fn:1206", "Refinement.CheckError.expected", .accessor⟩,
   ⟨"fn:1208", "Show[CheckError].show", .method⟩,
-  ⟨"impl:15354", "Show[CheckError] supers", .implementation⟩,
+  ⟨"impl:15308", "Show[CheckError] supers", .implementation⟩,
   -- Scope
   ⟨"fn:1038", "Scope.CheckedHost.pattern", .accessor⟩,
   ⟨"fn:1039", "Scope.CheckedHost.host", .accessor⟩,
@@ -956,15 +956,15 @@ def rows : List Row := [
   ⟨"fn:756", "Monoid[Map[K, V]].empty", .method⟩,
   ⟨"fn:757", "Semigroup[Set[T]].combine", .method⟩,
   ⟨"fn:758", "Monoid[Set[T]].empty", .method⟩,
-  ⟨"impl:8183", "Functor2[Result] supers", .implementation⟩,
-  ⟨"impl:8241", "Applicative2[Result] supers", .implementation⟩,
-  ⟨"impl:8271", "Monad2[Result] supers", .implementation⟩,
-  ⟨"impl:8311", "Show[Map[K, V]] supers", .implementation⟩,
-  ⟨"impl:8347", "Show[Set[T]] supers", .implementation⟩,
-  ⟨"impl:8400", "Semigroup[Map[K, V]] supers", .implementation⟩,
-  ⟨"impl:8416", "Monoid[Map[K, V]] supers", .implementation⟩,
-  ⟨"impl:8437", "Semigroup[Set[T]] supers", .implementation⟩,
-  ⟨"impl:8450", "Monoid[Set[T]] supers", .implementation⟩]
+  ⟨"impl:8151", "Functor2[Result] supers", .implementation⟩,
+  ⟨"impl:8209", "Applicative2[Result] supers", .implementation⟩,
+  ⟨"impl:8239", "Monad2[Result] supers", .implementation⟩,
+  ⟨"impl:8279", "Show[Map[K, V]] supers", .implementation⟩,
+  ⟨"impl:8315", "Show[Set[T]] supers", .implementation⟩,
+  ⟨"impl:8356", "Semigroup[Map[K, V]] supers", .implementation⟩,
+  ⟨"impl:8372", "Monoid[Map[K, V]] supers", .implementation⟩,
+  ⟨"impl:8393", "Semigroup[Set[T]] supers", .implementation⟩,
+  ⟨"impl:8406", "Monoid[Set[T]] supers", .implementation⟩]
 
 /-- 旧核の本体を持つ Range の行と核の鍵。通常側と精密側がある行は精密側の鍵を使う。 -/
 def core : List (String × String) := [

@@ -1,4 +1,4 @@
-import Benitoite.Interval.BudgetNormal
+import Benitoite.Interval.BudgetCallReturned
 
 /-! # 同じ予算付きの走査が保存する返却値の所属 -/
 namespace Benitoite.Interval.BudgetAnalysis
@@ -222,6 +222,16 @@ theorem expr_returned (fuel : Nat) {abstract concrete input outcome trace}
       intro selected covered
       refine successAt_before _ (fun own => ?_)
       exact indexed_success_pure _ (fun r h => then_left (covered r h))
+    | .unknownCallReturned env root callee labels positions sources type child _ value _ unknown direct eval =>
+      simp [UnknownAt, Unsupported, Unmodeled, classify] at unknown
+      have atCall : rangeCallAt abstract root (.call callee labels positions sources) = none :=
+        (range_call_at_agrees (input := ⟨.call callee labels positions sources, type, root⟩) models).trans unknown
+      refine successAt_bind (indexed_success_scan_agrees _ _ (BudgetScan.rangeCall_agrees _ _ _)) ?_
+      intro found same
+      rw [same, atCall]
+      have ih := expr_returned fuel (models_forget models) (ranges_forget abstract env) eval
+      have covered := callChildren_contains (value := value) direct (ih.mono (fun _ h => h value rfl))
+      exact (covered.mono (fun _ h v eq => by cases eq; exact h)).rekey
     | .unknownNormal .. | .unknownFailed .. | .integer .. | .negInt .. | .integer8 ..
     | .integer16 .. | .integer32 .. | .unsignedInteger16 .. | .unsignedInteger32 ..
     | .unsignedInteger64 .. | .negInteger8 .. | .negInteger16 .. | .negInteger32 ..

@@ -732,7 +732,7 @@ private def buildDomainIntervalCorpus : Json := Id.run do
         let saved : Nat := 6 + (if outside then 1 else 0)
         let peak : Nat := if rev then 14 else 13
         let cov := if isByte then "unsupported" else "complete"
-        let defR := if cov == "complete" then toJson "bottom" else toJson "top"
+        let defR := toJson "bottom"
         let unk := !outside
         let wMap := Json.mkObj (widthNames.map fun wn => (wn, if unk then toJson "top" else toJson "bottom"))
         let warns := if outside then
@@ -748,7 +748,7 @@ private def buildDomainIntervalCorpus : Json := Id.run do
           ]),
           ("next", Json.arr #[toJson fullName, toJson (toString typesArr.size)]),
           ("identities", Json.arr ((List.range typesArr.size).toArray.map fun i => Json.arr #[toJson fullName, toJson (toString i)])),
-          ("unsupported", toJson isByte)
+          ("unsupported", toJson isByte), ("returnUnknown", toJson false)
         ]
         let exp := Json.mkObj [
           ("integer", toJson (if outside then "bottom" else "top")),
@@ -756,7 +756,7 @@ private def buildDomainIntervalCorpus : Json := Id.run do
           ("other", toJson (!outside)), ("mayFail", toJson true),
           ("widths", wMap), ("nonIntegerOther", toJson (unk || !outside)),
           ("returnedInteger", defR), ("returnedWidths", Json.mkObj (widthNames.map fun wn => (wn, defR))),
-          ("warnings", warns), ("coverage", toJson cov),
+          ("warnings", warns), ("coverage", toJson cov), ("returnUnknown", toJson false),
           ("after", Json.mkObj [("body", zeroBody), ("whole", Json.mkObj [("operations", toJson (toString ops)), ("saved", toJson (toString saved)), ("peak", toJson (toString peak))])]),
           ("context", ctx)
         ]
@@ -806,7 +806,7 @@ private def buildDomainIntervalCorpus : Json := Id.run do
   let fuelStr := toString (4 * totalTypes + 32)
   let inputsWithFuel := inputs.map fun i => i.setObjVal! "fuel" (toJson fuelStr)
   Json.mkObj [
-    ("kind", toJson "interval-corpus"), ("version", toJson (3 : Nat)), ("surfaceVersion", toJson (20 : Nat)),
+    ("kind", toJson "interval-corpus"), ("version", toJson (4 : Nat)), ("surfaceVersion", toJson (20 : Nat)),
     ("traversalVersion", toJson (1 : Nat)), ("profile", toJson "domain"), ("inputs", Json.arr inputsWithFuel)
   ]
 

@@ -132,6 +132,7 @@ def verifySourceChecks (roots : RepoRoots) (checks : Array SourceClosureCheck) (
         | "rust-workspace" =>
           let (d, _) ← rustWorkspaceClosure roots.processor chk.extraData.toList
           pure d
+        | "formal-tree" => formalTreeDigest roots.formal
         | other =>
           throw (IO.userError s!"unknown sourceCheck kind '{other}' for tool '{chk.toolName}'")
       if actual != chk.expectedDigest then
@@ -271,24 +272,20 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
   -- task's own failure, if any, which is kept). It is created inside the
   -- removal, so a failure to create a part of it leaves nothing behind.
   withFreshDirs workDir #[sandboxDir, outDir] do
-    -- 1. Stage declared inputs as independent copies & re-hash against taskKey.inputs
+    -- 1. Stage declared inputs as independent copies
     prepareIsolatedInputs sandboxDir task.isolatedInputs
-    verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
-    -- 1b. Stage verified upstream CAS artifacts (files or directories) into sandbox
+    -- 1b. Stage verified upstream CAS artifacts (files or directories) into sandbox. An upstream
+    --     result is accepted under the same conditions as a reused result (`lookupUpstreamPassed`).
     let allUpstream : Array (String × String × String) :=
       (match task.upstreamArtifact with | some x => #[x] | none => #[]) ++ task.upstreamArtifacts
     let mut cachedUpRes : Std.HashMap String TaskResult := {}
+    let mut upstreamStaged : Array String := #[]
     for (upDig, artRel, sandboxRel) in allUpstream do
       let upDir := absStore / "tasks" / upDig
       let upRes : TaskResult ← match cachedUpRes[upDig]? with
         | some r => pure r
         | none =>
-          let upResPath := upDir / "result.json"
-          if !(← upResPath.pathExists) then
-            throw (IO.userError s!"upstream CAS task '{upDig}' missing for '{task.id}'")
-          let r : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict upResPath))
-          if r.status != "passed" || r.taskDigest != upDig then
-            throw (IO.userError s!"upstream CAS task '{upDig}' did not pass or digest mismatch")
+          let r ← lookupUpstreamPassed absStore upDig task.id
           cachedUpRes := cachedUpRes.insert upDig r
           pure r
       let _ ← IO.ofExcept (checkRelative sandboxRel)
@@ -301,6 +298,7 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
         if sz != artEntry.bytes || sha != artEntry.sha256 then
           throw (IO.userError s!"upstream CAS artifact '{artRel}' corrupted: expected {artEntry.bytes}/{artEntry.sha256}, got {sz}/{sha}")
         copyFile srcArt (sandboxDir / sandboxRel)
+        upstreamStaged := upstreamStaged.push sandboxRel
       | none =>
         -- Directory prefix match (`"."` copies all artifacts; `"dir"` copies all `"dir/..."` artifacts)
         let isAll := artRel == "." || artRel.isEmpty
@@ -319,6 +317,12 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
           let tailRel := if isAll then artEntry.path else (artEntry.path.drop prefixStr.length).toString
           let _ ← IO.ofExcept (checkRelative tailRel)
           copyFile srcArt (sandboxDir / sandboxRel / tailRel)
+          upstreamStaged := upstreamStaged.push
+            (if sandboxRel == "." || sandboxRel.isEmpty then tailRel else s!"{sandboxRel}/{tailRel}")
+    -- 1c. Re-hash the staged inputs against taskKey.inputs after all staging, so an upstream
+    --     artifact cannot replace a declared input, and the sandbox holds nothing else.
+    verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey (exactSandbox := true)
+      (extraStaged := upstreamStaged)
     -- 2. Verify machine-local build attestation for every executable required by this task
     for req in task.requiredTools do
       let binPath := System.FilePath.mk
@@ -387,6 +391,14 @@ def runTask (roots : RepoRoots) (store : System.FilePath) (task : PlanTask)
         verifyIsolatedInputs sandboxDir task.isolatedInputs task.taskKey
       catch e =>
         gateErr := some s!"post-run sandbox input check failed: {e}"
+    -- A stage run in the formal tree reads its declared inputs there, not in the sandbox: their
+    -- live sources must still be the bytes the key names (the sandbox copies, taken from them
+    -- just before the run, were checked against the key).
+    if ResultEval.shouldVerifyIsolated gateErr !task.isolatedInputs.isEmpty && task.cwdRole == "formal" then
+      try
+        verifyIsolatedSources task.isolatedInputs task.taskKey
+      catch e =>
+        gateErr := some s!"post-run live input check failed: {e}"
     -- Verify live source closures AFTER running, BEFORE recording any build receipt or CAS entry
     if ResultEval.shouldVerifySources gateErr !task.sourceChecks.isEmpty then
       try

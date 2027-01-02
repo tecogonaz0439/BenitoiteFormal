@@ -2487,6 +2487,53 @@
     },
     {
       "group": "golden",
+      "name": "testdata/packages/e0601-arm-names",
+      "excluded": [
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/packages/e0601-missing-arms",
+      "excluded": [
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)",
+        "Some(E0601)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/packages/fuzzy-check",
       "definitions": 2,
       "scopes": {
@@ -3800,6 +3847,42 @@
       "name": "testdata/syntax/f20-fn-lambda.bnt",
       "excluded": [
         "Some(E0251)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/function-missing-body-test.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/function-missing-body-type-parameters.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/function-missing-body.bnt",
+      "excluded": [
+        "Some(E0808)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -9869,6 +9952,18 @@
       },
       "implementations": 2,
       "surfaceChecks": 3
+    },
+    {
+      "group": "golden",
+      "name": "testdata/traits/implementation-method-missing-body.bnt",
+      "excluded": [
+        "Some(E0808)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
     },
     {
       "name": "testdata/traits/show.bnt",
@@ -26841,6 +26936,32 @@
     },
     {
       "group": "golden",
+      "name": "testdata/fmt/refinement-keyword-multi-line.bnt",
+      "excluded": [
+        "Some(E0474)",
+        "Some(E0414)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/fmt/refinement-keyword-single-line.bnt",
+      "excluded": [
+        "Some(E0301)",
+        "Some(E0303)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
       "name": "testdata/fmt/value-parameters.bnt",
       "excluded": [
         "Some(E0474)",
@@ -26933,8 +27054,7 @@
       "name": "testdata/syntax/refinement-diag-brace-after-call.bnt",
       "excluded": [
         "Some(E0212)",
-        "Some(E0212)",
-        "Some(E0201)"
+        "Some(E0212)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -26960,7 +27080,8 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-diag-brace-block-after-result-type.bnt",
       "excluded": [
-        "Some(E0201)"
+        "Some(E0212)",
+        "Some(E0212)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -26973,8 +27094,21 @@
       "name": "testdata/syntax/refinement-diag-brace-record-literal.bnt",
       "excluded": [
         "Some(E0212)",
+        "Some(E0212)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/syntax/refinement-diag-brace-unclosed.bnt",
+      "excluded": [
         "Some(E0212)",
-        "Some(E0201)"
+        "Some(E0214)",
+        "Some(E0230)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -27011,8 +27145,8 @@
       "group": "golden",
       "name": "testdata/syntax/refinement-diag-missing-binder.bnt",
       "excluded": [
-        "Some(E0201)",
-        "Some(E0201)"
+        "Some(E0263)",
+        "Some(E0263)"
       ],
       "definitions": 0,
       "scopes": {},
@@ -27425,6 +27559,20 @@
     },
     {
       "group": "golden",
+      "name": "testdata/types/refinement-data-function-call-bind-accepted.bnt",
+      "definitions": 2,
+      "scopes": {
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 1
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
       "name": "testdata/types/refinement-e0474-absent-local.bnt",
       "excluded": [
         "Some(E0474)",
@@ -27706,6 +27854,48 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-function-field-call-bind-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 1
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-function-field-call-bind-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-function-field-pipe-bind-accepted.bnt",
+      "definitions": 3,
+      "scopes": {
+        "accessor": 1,
+        "inScope": 2
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 1
+      },
+      "implementations": 0,
+      "surfaceChecks": 2
     },
     {
       "group": "golden",
@@ -29568,6 +29758,89 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-accepted.bnt",
+      "excluded": [],
+      "definitions": 8,
+      "scopes": {
+        "accessor": 2,
+        "inScope": 6
+      },
+      "coverage": {
+        "matches": 3,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 6
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-body-call-rejected.bnt",
+      "excluded": [
+        "Some(E0474)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-run.bnt",
+      "excluded": [],
+      "definitions": 7,
+      "scopes": {
+        "inScope": 7
+      },
+      "coverage": {
+        "matches": 0,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 7
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-user-function-rejected.bnt",
+      "excluded": [
+        "Some(E0469)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-width-rejected.bnt",
+      "excluded": [
+        "Some(E0401)",
+        "Some(E0401)"
+      ],
+      "definitions": 0,
+      "scopes": {},
+      "coverage": null,
+      "implementations": 0,
+      "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-forms-accepted.bnt",
+      "excluded": [],
+      "definitions": 5,
+      "scopes": {
+        "inScope": 5
+      },
+      "coverage": {
+        "matches": 4,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 5
     }
   ],
   "routingManifest": "routing-manifest.json",
@@ -29664,7 +29937,7 @@
     "surfaceCountsRule": "全プログラムのバッチの比較の件数を群と分類ごとに固定する。固定の入力表で Rust の拒否と、カタログの対象外の名前を参照する入力を除き、標準の本体の行を数えず、未変換は outOfScope に数える。getter は加えず、実装は一件と数える。",
     "surfaceCounts": {
       "golden": {
-        "matched": 1411,
+        "matched": 1417,
         "tailMatchNormalized": 0,
         "outOfScope": 0,
         "lazyRestriction": 0,

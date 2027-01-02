@@ -34,6 +34,7 @@ import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalPlan.Catalog
 import FormalCore.CliArgs
+import FormalCore.Surface.ExpectationScope
 
 namespace FormalPlan.InputMutation
 open Lean
@@ -76,8 +77,9 @@ def inputMutationReason? (stage spec : String) : Option (String × List String) 
     some ("unexpected-rust-judgment",
       ["effect_violation.bnt\",\"kind\":\"program\",\"name\":null}: approved difference rust judgment mismatch"])
   | "named-final", "tamper-proof-report" =>
-    some ("surface-scope-mismatch",
-      ["named-final: shard excluded/outside input (golden, testdata/acceptance/adt_list_sum.bnt) has non-null surface run"])
+    -- The run adds `namedFinalProofReportNeedle` for the input it tampers with: shards are by
+    -- input name, so which input comes first in the first shard depends on the corpus.
+    some ("surface-scope-mismatch", ["has non-null surface run"])
   | "named-final", "tamper-desugar-report" =>
     some ("desugar-count-mismatch",
       ["named-final: staged program-desugar failed: golden: desugar programs: expected"])
@@ -91,6 +93,10 @@ def inputMutationReason? (stage spec : String) : Option (String × List String) 
     some ("input-manifest-hash-mismatch",
       ["export input hash differs: coverage/batch4-integer/accepted-builtins.json"])
   | _, _ => none
+
+/-- The `named-final` error for the tampered input `(group, input)` of `tamper-proof-report`. -/
+def namedFinalProofReportNeedle (group input : String) : String :=
+  FormalCore.Surface.ExpectationScope.shardNonNullSurfaceRunError group input
 
 private def hasSub (text sub : String) : Bool :=
   (text.splitOn sub).length > 1
@@ -563,8 +569,10 @@ private def runNamedFinalSpecs (ctx : Ctx) : IO (List SpecResult) := do
   let control ← runOnce (dir / "control-out") "control"
   let mut results : List SpecResult := []
   -- Spec 1: first active input gains an outside name in its surface report.
-  let some (label1, needles1) := inputMutationReason? stage "tamper-proof-report"
+  let some (label1, needles1Base) := inputMutationReason? stage "tamper-proof-report"
     | throw (IO.userError "internal: missing mutation registration")
+  -- The key of the tampered input, from which the expected error is formed.
+  let tamperedKeyRef ← IO.mkRef (none : Option (String × String))
   let mutateProofReport : IO Unit := do
     let mut candidates : List (System.FilePath × System.FilePath) := []
     if hasShards then
@@ -597,6 +605,10 @@ private def runNamedFinalSpecs (ctx : Ctx) : IO (List SpecResult) := do
     match targetP?, targetDoc? with
     | some (tp, stagedTp), some tDoc =>
       let inps ← IO.ofExcept (reqArr tDoc "inputs" "surface report")
+      let rk ← IO.ofExcept (reqField inps[targetIdx]! "key" "surface report input")
+      let rg ← IO.ofExcept (reqStr rk "group" "surface report input key")
+      let ri ← IO.ofExcept (reqStr rk "input" "surface report input key")
+      tamperedKeyRef.set (some (rg, ri))
       let mutRow := inps[targetIdx]!.setObjVal! "outsideNames" (Json.arr #[Json.str "Tampered.outside"])
       let newDoc := tDoc.setObjVal! "inputs" (Json.arr (inps.set! targetIdx mutRow))
       shardFileRef.modify (fun _ => some (tp, stagedTp))
@@ -611,6 +623,11 @@ private def runNamedFinalSpecs (ctx : Ctx) : IO (List SpecResult) := do
     catch e =>
       (← IO.getStderr).putStrLn s!"input-mutation-test [named-final/tamper-proof-report]: mutation setup failed: {e}"
       pure none
+  let needles1 : List String := match ← tamperedKeyRef.get with
+    | some (g, n) =>
+      needles1Base ++ [if hasShards then namedFinalProofReportNeedle g n
+        else s!"named-final: excluded/outside input ({g}, {n}) has non-null surface run"]
+    | none => needles1Base
   let res1 : SpecResult ←
     match mutated1 with
     | some r1 =>

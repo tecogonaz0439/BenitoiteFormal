@@ -98,7 +98,8 @@ private def mkAfter (ops saved peak : Nat) : Json :=
     ])
   ]
 
-private def mkContext (name : String) (bOps bSaved bPeak wOps wSaved wPeak nextKey : Nat) (unsupported : Bool := false) : Json :=
+private def mkContext (name : String) (bOps bSaved bPeak wOps wSaved wPeak nextKey : Nat)
+    (unsupported : Bool := false) (returnUnknown : Bool := unsupported) : Json :=
   let idents : Array Json := (Array.range nextKey).map fun i => Json.arr #[Json.str name, Json.str (toString i)]
   Json.mkObj [
     ("budget", Json.mkObj [
@@ -116,7 +117,7 @@ private def mkContext (name : String) (bOps bSaved bPeak wOps wSaved wPeak nextK
     ]),
     ("next", Json.arr #[Json.str name, Json.str (toString nextKey)]),
     ("identities", Json.arr idents),
-    ("unsupported", Json.bool unsupported)
+    ("unsupported", Json.bool unsupported), ("returnUnknown", Json.bool returnUnknown)
   ]
 
 private def mkOpJson (op : String) (ty : Json := intTy) : Json :=
@@ -144,8 +145,9 @@ private def normalInt (n : Int) : Json :=
 private def mkExpected (rng : Json) (ops saved peak : Nat)
     (warns : Array Json := #[]) (boolRng : Bool × Bool := (false, false))
     (other : Bool := false) (mayFail : Bool := false) (cov : String := "complete")
-    (retInt? : Option Json := none) : Json :=
+    (retInt? : Option Json := none) (returnUnknown : Bool := cov == "unsupported") : Json :=
   let defRng := if cov == "complete" then Json.str "bottom" else Json.str "top"
+  let retRng := if cov == "stopped" || returnUnknown then Json.str "top" else Json.str "bottom"
   Json.mkObj [
     ("integer", rng),
     ("boolean", Json.arr #[Json.bool boolRng.1, Json.bool boolRng.2]),
@@ -153,8 +155,9 @@ private def mkExpected (rng : Json) (ops saved peak : Nat)
     ("mayFail", Json.bool mayFail),
     ("widths", mkWidths defRng),
     ("nonIntegerOther", Json.bool other),
-    ("returnedInteger", retInt?.getD defRng),
-    ("returnedWidths", mkWidths defRng),
+    ("returnedInteger", retInt?.getD retRng),
+    ("returnedWidths", mkWidths retRng),
+    ("returnUnknown", Json.bool returnUnknown),
     ("warnings", Json.arr warns),
     ("coverage", Json.str cov),
     ("after", mkAfter ops saved peak)
@@ -178,7 +181,8 @@ private def mkDef (label : String) (body : Json) (types : Array Json) (sources :
       let saved := ((w.getObjValAs? String "saved").toOption.bind String.toNat?).getD 0
       let peak := ((w.getObjValAs? String "peak").toOption.bind String.toNat?).getD 0
       let unsup := (expect.getObjValAs? String "coverage").toOption == some "unsupported"
-      expect.setObjVal! "context" (mkContext name (ops - 1) saved peak ops 0 peak types.size unsup)
+      let unknown := (expect.getObjValAs? Bool "returnUnknown").toOption.getD unsup
+      expect.setObjVal! "context" (mkContext name (ops - 1) saved peak ops 0 peak types.size unsup unknown)
   let typesArr : Array Json := (Array.range types.size).map fun i =>
     Json.mkObj [("key", Json.arr #[Json.str name, Json.str (toString i)]), ("type", types[i]!)]
   let srcArr : Array Json := sources.map fun k => Json.arr #[Json.str name, Json.str (toString k)]
@@ -333,7 +337,7 @@ private def buildFiveProfileCorpora : Array Json := Id.run do
         ("nonIntegerOther", Json.bool false), ("returnedInteger", Json.str "bottom"),
         ("returnedWidths", mkWidths (Json.str "bottom")),
         ("warnings", Json.arr #[mkWarn "M.independent" 2 "intDiv" "zeroDivisor"]),
-        ("coverage", Json.str "complete")
+        ("coverage", Json.str "complete"), ("returnUnknown", Json.bool false)
       ],
       Json.mkObj [
         ("key", Json.arr #[Json.str "M.independent", Json.str "5"]),
@@ -341,7 +345,7 @@ private def buildFiveProfileCorpora : Array Json := Id.run do
         ("other", Json.bool false), ("widths", mkWidths (Json.str "bottom")),
         ("nonIntegerOther", Json.bool false), ("returnedInteger", Json.str "bottom"),
         ("returnedWidths", mkWidths (Json.str "bottom")),
-        ("warnings", Json.arr #[]), ("coverage", Json.str "complete")
+        ("warnings", Json.arr #[]), ("coverage", Json.str "complete"), ("returnUnknown", Json.bool false)
       ]
     ])
   flowInps := flowInps.push (mkInputOf (mkDef "independent"
@@ -579,7 +583,7 @@ private def buildFiveProfileCorpora : Array Json := Id.run do
         let ex := applyExtended
           (mkExpected (if outside then Json.str "bottom" else Json.str "top") ops saved peak warns
             (boolRng := (!outside, !outside)) (other := !outside) (mayFail := true)
-            (cov := if isByte then "unsupported" else "complete"))
+            (cov := if isByte then "unsupported" else "complete") (returnUnknown := false))
           (unknown := !outside)
         let opnd := if tyNm == "Integer" then litInt 1 else typedLit tyNm 1
         let args := if rev then #[litInt amt, opnd] else #[opnd, litInt amt]
@@ -1152,14 +1156,15 @@ private def exerciseReturned (casesRef : IO.Ref (Array String)) (outDir : System
       ("boolean", Json.arr #[Json.bool false, Json.bool false]), ("other", Json.bool false),
       ("widths", mkWidths (Json.str "bottom")), ("nonIntegerOther", Json.bool false),
       ("returnedInteger", Json.str "bottom"), ("returnedWidths", mkWidths (Json.str "bottom")),
-      ("warnings", Json.arr #[mkWarn name 2 "intDiv" "zeroDivisor"]), ("coverage", Json.str "complete")
+      ("warnings", Json.arr #[mkWarn name 2 "intDiv" "zeroDivisor"]), ("coverage", Json.str "complete"),
+      ("returnUnknown", Json.bool false)
     ],
     Json.mkObj [
       ("key", Json.arr #[Json.str name, Json.str "5"]), ("integer", Json.str "bottom"),
       ("boolean", Json.arr #[Json.bool false, Json.bool false]), ("other", Json.bool false),
       ("widths", mkWidths (Json.str "bottom")), ("nonIntegerOther", Json.bool false),
       ("returnedInteger", closedRng 17), ("returnedWidths", mkWidths (Json.str "bottom")),
-      ("warnings", Json.arr #[]), ("coverage", Json.str "complete")
+      ("warnings", Json.arr #[]), ("coverage", Json.str "complete"), ("returnUnknown", Json.bool false)
     ]
   ]
   let parent := parent0.setObjVal! "independent" indepArr
@@ -1319,7 +1324,7 @@ private def exerciseIndependentAndIo (casesRef : IO.Ref (Array String)) (outDir 
 
   for (lbl, mutFn, rsn) in [
     ("version", fun c => c.setObjVal! "version" (toJson (1 : Nat)), "unsupported interval corpus version"),
-    ("previous-version", fun c => c.setObjVal! "version" (toJson (2 : Nat)), "unsupported interval corpus version"),
+    ("previous-version", fun c => c.setObjVal! "version" (toJson (3 : Nat)), "unsupported interval corpus version"),
     ("profile", fun c => c.setObjVal! "profile" (Json.str "future"), "profile"),
     ("deep-extra", fun c => jSetAt c (jDefPath 0 ++ [.key "body", .key "last", .key "expr", .key "literal", .key "value", .key "integer", .key "extra"]) (Json.bool true), "Surface"),
     ("missing-key", fun c => jModifyAt c (jDefPath 0 ++ [.key "types"]) jArrPop, "correspondence"),
@@ -1354,7 +1359,8 @@ private def exerciseIndependentAndIo (casesRef : IO.Ref (Array String)) (outDir 
   let unkDef := mkDef "unknown"
     (lastBlk (Json.mkObj [("funName", Json.mkObj [("name", Json.str "User.value"), ("tys", Json.arr #[]), ("effs", Json.arr #[]), ("ranges", Json.arr #[])])]))
     #[intTy, intTy] #[]
-    (mkExpected (Json.str "top") 8 3 7 (boolRng := (true, true)) (other := true) (mayFail := true) (cov := "unsupported"))
+    (mkExpected (Json.str "top") 8 3 7 (boolRng := (true, true)) (other := true) (mayFail := true)
+      (cov := "unsupported") (returnUnknown := false))
     (Json.mkObj [("excluded", Json.str "notClosedOrFuel")])
   let onlyTop := setCorpusFuel (mkCorpus "base" #[mkInputOf unkDef]) 40
   let _ ← invokeInProcess casesRef outDir "all-top" "analyze" onlyTop 1 (some "allTop")

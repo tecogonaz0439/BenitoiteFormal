@@ -63,7 +63,7 @@ theorem inputWalk_scan (work : BudgetScan.Scan α) : InputWalk (scan work) [] :=
   (keepsInputs_scan work).inputWalk (walk_scan work)
 theorem inputWalk_identify (source : Expr) : InputWalk (identify source) [source] :=
   (keepsInputs_identify source).inputWalk (walk_identify source)
-theorem inputWalk_unsupported : InputWalk unsupported [] :=
+theorem inputWalk_unsupported {leaf : Bool} : InputWalk (unsupportedWith leaf) [] :=
   keepsInputs_unsupported.inputWalk walk_unsupported
 /-- 幅付きの葉は番号・警告・独立入力を追加しない。 -/
 theorem inputWalk_widthLiteral (kind : IntKind) (value : Int) :
@@ -146,15 +146,15 @@ theorem captureIndependent_inputWalk (input : IndependentInput) (env : AbstractE
   intro limits parent
   unfold captureIndependent
   dsimp only
-  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false } with
+  cases prepared : prepareIndependent env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false } with
   | mk outcome ready =>
-    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false }
+    have same := prepareIndependent_spec env limits { parent with warningsRev := [], unsupported := false, returnUnknown := false }
     rw [prepared] at same
     dsimp only at same
     dsimp only
     cases outcome with
     | error reason =>
-      let entry : IndependentResult := ⟨input, parent.next, none, .error reason, ready.warningsRev, ready.unsupported⟩
+      let entry : IndependentResult := ⟨input, parent.next, none, .error reason, ready.warningsRev, ready.unsupported, ready.returnUnknown⟩
       refine ⟨[entry], ?_, ?_⟩
       · simp only [List.singleton_append, same.2.1]; rfl
       · intro value member
@@ -166,7 +166,7 @@ theorem captureIndependent_inputWalk (input : IndependentInput) (env : AbstractE
         simp only [run]
         have extension := (walking initial).2 limits ready
         rw [run, same.2.1, same.2.2.1] at extension
-        let entry : IndependentResult := ⟨input, parent.next, some initial, result, final.warningsRev, final.unsupported⟩
+        let entry : IndependentResult := ⟨input, parent.next, some initial, result, final.warningsRev, final.unsupported, final.returnUnknown⟩
         exact extension.trans ⟨[entry], rfl, by
           intro value member
           cases List.mem_singleton.mp member
@@ -354,7 +354,12 @@ theorem analysis_inputWalk_all (fuel : Nat) :
         cases recognized with
         | none =>
           simpa only [surfacePreorder, List.tail_cons, List.append_eq] using
-            inputWalk_bind_empty (sc env (.call callee labels positions sources)) (fun _ => inputWalk_unsupported)
+            inputWalk_bind_empty (next := callUnknown)
+              (show InputWalk (callChildren (expr fuel) fuel env callee sources) _ from by
+                have h := sc env (.call callee labels positions sources)
+                have same := callChildren_drops (expr fuel) (block fuel) fuel env callee labels positions sources
+                exact ⟨same.walk h.1, fun limits ctx => by rw [same.context]; exact h.2 limits ctx⟩)
+              (fun _ => inputWalk_map inputWalk_unsupported _)
         | some binding =>
           apply inputWalk_bind (se callee)
           intro _

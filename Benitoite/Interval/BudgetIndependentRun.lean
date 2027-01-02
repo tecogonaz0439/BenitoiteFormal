@@ -19,16 +19,17 @@ def prepareIndependent (env : AbstractEnv) : Analysis AbstractEnv :=
 結果の一記録を auxiliary 一項とし、候補は別に保存計上する。initialは証明用の欄であり保存項目に含めない。 -/
 def captureIndependent (input : IndependentInput) (env : AbstractEnv)
     (work : AbstractEnv → Analysis BaseApprox) : Analysis Unit := fun limits parent =>
-  let child := { parent with warningsRev := [], unsupported := false }
+  let child := { parent with warningsRev := [], unsupported := false, returnUnknown := false }
   let (prepared, ready) := prepareIndependent env limits child
   let (result, final) : Except Halt BaseApprox × Context := match prepared with
     | .error reason => (.error reason, ready)
     | .ok initial => work initial limits ready
   let entry : IndependentResult :=
-    ⟨input, parent.next, prepared.toOption, result, final.warningsRev, final.unsupported⟩
+    ⟨input, parent.next, prepared.toOption, result, final.warningsRev, final.unsupported, final.returnUnknown⟩
   (result.map (fun _ => ()), { final with
     warningsRev := parent.warningsRev
     unsupported := parent.unsupported
+    returnUnknown := parent.returnUnknown
     independentRev := entry :: final.independentRev })
 
 /-- 保存に必要な枠は解析前に確保し、途中停止後に確保し直さない。 -/

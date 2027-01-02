@@ -12,6 +12,7 @@ import FormalCore.Repo.Roots
 import FormalCore.Sys.Fs
 import FormalPlan.Types
 import FormalPlan.Catalog
+import FormalPlan.InputSlice
 import FormalCore.CliArgs
 
 namespace FormalPlan.Cas
@@ -224,6 +225,25 @@ def lookupPassed (store : System.FilePath) (taskDigest : String) (expectedKey : 
   | .error e => throw (IO.userError s!"CAS artifact integrity error for {taskDigest}: {e}")
 
 /--
+The stored result of an upstream task whose artifacts a task stages, accepted under the same
+conditions as a reused result (`lookupPassed`): it passed, its digest is the requested one and
+is the digest of its own stored key, it has no P1 violation, and its artifacts match their
+recorded hashes.
+-/
+def lookupUpstreamPassed (store : System.FilePath) (upDigest taskId : String) : IO TaskResult := do
+  let resPath := taskResultFile store upDigest
+  if !(← resPath.pathExists) then
+    throw (IO.userError s!"upstream CAS task '{upDigest}' missing for '{taskId}'")
+  let stored : TaskResult ← IO.ofExcept (fromJson? (← readFileStrict resPath))
+  if stored.taskKey.normalize.digest != upDigest then
+    throw (IO.userError s!"upstream CAS task '{upDigest}' for '{taskId}': stored task key has digest {stored.taskKey.normalize.digest}")
+  let found ← try lookupPassed store upDigest stored.taskKey
+    catch e => throw (IO.userError s!"upstream CAS task '{upDigest}' for '{taskId}' corrupted: {e}")
+  match found with
+  | some r => return r
+  | none => throw (IO.userError s!"upstream CAS task '{upDigest}' for '{taskId}' did not pass")
+
+/--
 The differences between a stored passing result and a new passing result of the same task key,
 in the fields that a re-execution must reproduce: the stage and item, the verdict (status, exit
 code, failure reason), the counts (including P1 violations of the attempt), and whether the
@@ -297,8 +317,19 @@ def reportVerdictDiffs (stage : String) (storedArtDir newArtDir : System.FilePat
       (v.find? (·.1 == "surface-report.json")).map (·.2)
     if let (some na, some nb) := (noReport a, noReport b) then
       return #[s!"surface-report.json has no verdict on either side: {canonical na} -> {canonical nb}"]
+    -- A report whose verdict fields are all null holds no verdict either; it never agrees with
+    -- another report, even one equally empty or one that is missing.
+    let allNull (v : Array (String × Json)) : Bool :=
+      (noReport v).isNone && v.all (fun p => p.2 == Json.null)
+    if allNull a || allNull b then
+      let side := if allNull a && allNull b then "both sides"
+        else if allNull a then "the stored side" else "the new side"
+      return #[s!"surface-report.json has no verdict fields on {side}"]
     let mut d : Array String := #[]
-    for (k, va) in a do
+    -- Every field of either side: a field present on one side only is a difference.
+    let keys := a.map (·.1) ++ (b.map (·.1)).filter (fun k => !(a.any (·.1 == k)))
+    for k in keys do
+      let va := (a.find? (·.1 == k)).map (·.2) |>.getD Json.null
       let vb := (b.find? (·.1 == k)).map (·.2) |>.getD Json.null
       if canonical va != canonical vb then
         if k == "rows" then
@@ -618,7 +649,9 @@ def loadAllAttempts (store : System.FilePath) : IO (Array AttemptRecord) := do
 
 /--
 Stage ONLY the declared logical inputs into an isolated directory using independent file copies
-(never hardlinks, so a child process cannot mutate source bundle files).
+(never hardlinks, so a child process cannot mutate source bundle files). An input with a
+`slice` is staged as that part of its source (`InputSlice.writeSlice`), under its own logical
+path, so the stage cannot read the rest of the file.
 Enforces anti-leakage: tasks that receive this sandbox path cannot silently read undeclared bundle files.
 -/
 def prepareIsolatedInputs (sandboxDir : System.FilePath) (inputs : Array IsolatedInput) : IO Unit := do
@@ -631,70 +664,138 @@ def prepareIsolatedInputs (sandboxDir : System.FilePath) (inputs : Array Isolate
     if md.type == .symlink then
       throw (IO.userError s!"symlink rejected as task input before staging: {inp.logicalName} ({src})")
     let dst := sandboxDir / inp.logicalName
-    copyFile src dst
+    match inp.slice with
+    | some spec => InputSlice.writeSlice src dst spec
+    | none => copyFile src dst
 
 /--
-Re-hash every staged input in `sandboxDir` immediately before spawning the child process
-and verify `(bytes, sha256)` against `taskKey.inputs`.
-Handles both whole-file logical inputs and sharded `#header` / `#input[i]` digests.
+Re-hash every staged input in `sandboxDir` and verify `(bytes, sha256)` against
+`taskKey.inputs`, immediately before spawning the child process and again after it exits.
+A key entry `X#slice` (`InputSlice.sliceLogicalName`) is checked against the whole staged file
+`X`, which holds only the part of the source the key names.
+
+Every staged input must be counted in the key: an isolated input with a slice needs the entry
+`X#slice`, and one without needs the whole-file entry `X`; an input staged but not in the key
+is refused, since a stage could otherwise read bytes that no key names. With
+`exactSandbox := true` (before the run, when the sandbox holds only the staged inputs), the
+sandbox must also hold no file other than the isolated inputs and the upstream artifacts the
+runner staged (`extraStaged`), and no upstream artifact may take the path of an isolated input.
 Closes TOCTOU / tampering gaps between `plan` and `run`.
 -/
 def verifyIsolatedInputs (sandboxDir : System.FilePath) (inputs : Array IsolatedInput)
-    (taskKey : TaskKey) : IO Unit := do
+    (taskKey : TaskKey) (exactSandbox : Bool := false) (extraStaged : Array String := #[]) :
+    IO Unit := do
   let mut expectedMap : Std.HashMap String InputDigest := {}
-  let mut shardedFiles : Std.HashMap String (Option InputDigest × Std.HashMap Nat InputDigest) := {}
   for d in taskKey.inputs do
-    match d.logicalName.splitOn "#header" with
-    | [base, ""] =>
-      let cur := shardedFiles[base]?.getD (none, {})
-      shardedFiles := shardedFiles.insert base (some d, cur.2)
-    | _ =>
-      match d.logicalName.splitOn "#input[" with
-      | [base, tail] =>
-        if tail.endsWith "]" then
-          match (tail.dropEnd 1).toString.toNat? with
-          | some idx =>
-            let cur := shardedFiles[base]?.getD (none, {})
-            shardedFiles := shardedFiles.insert base (cur.1, cur.2.insert idx d)
-          | none =>
-            expectedMap := expectedMap.insert d.logicalName d
-        else
-          expectedMap := expectedMap.insert d.logicalName d
-      | _ =>
-        expectedMap := expectedMap.insert d.logicalName d
-  -- Verify every whole-file InputDigest is staged and matches exact (bytes, sha256)
-  for (logName, exp) in expectedMap.toArray do
-    let staged := sandboxDir / logName
+    let staged := (InputSlice.sliceBase? d.logicalName).getD d.logicalName
+    if expectedMap.contains staged then
+      throw (IO.userError s!"pre-run input verification failed: '{staged}' is counted twice in the task key")
+    expectedMap := expectedMap.insert staged d
+  -- Verify every InputDigest is staged and matches exact (bytes, sha256)
+  for (stagedName, exp) in expectedMap.toArray do
+    let staged := sandboxDir / stagedName
     if !(← staged.pathExists) then
-      throw (IO.userError s!"pre-run input verification failed: '{logName}' missing in sandbox {sandboxDir}")
+      throw (IO.userError s!"pre-run input verification failed: '{exp.logicalName}' missing in sandbox {sandboxDir}")
     let (sz, sha) ← hashFile staged
     if sz != exp.bytes || sha != exp.sha256 then
-      throw (IO.userError s!"pre-run input tampered ('{logName}'): expected {exp.bytes}/{exp.sha256}, actual {sz}/{sha}")
-  -- Verify every sharded file's header and shard rows in sandbox
-  for (base, (hdrExp?, rowMap)) in shardedFiles.toArray do
-    let staged := sandboxDir / base
-    if !(← staged.pathExists) then
-      throw (IO.userError s!"pre-run sharded input verification failed: '{base}' missing in sandbox {sandboxDir}")
-    let seenRef ← IO.mkRef (0 : Nat)
-    let hdr ← streamArrayFile staged "inputs" fun idx _ raw => do
-      if let some exp := rowMap[idx]? then
-        let sha := hashBytes raw
-        if raw.size != exp.bytes || sha != exp.sha256 then
-          throw (IO.userError s!"pre-run sharded input tampered ('{base}#input[{idx}]'): expected {exp.bytes}/{exp.sha256}, actual {raw.size}/{sha}")
-        seenRef.modify (· + 1)
-    let seen ← seenRef.get
-    if seen != rowMap.size then
-      throw (IO.userError s!"pre-run sharded input truncated ('{base}'): verified {seen} of {rowMap.size} declared rows")
-    if let some hdrExp := hdrExp? then
-      let hdrBytes := (canonical hdr.toJson).toUTF8
-      let hdrSha := hashBytes hdrBytes
-      if hdrBytes.size != hdrExp.bytes || hdrSha != hdrExp.sha256 then
-        throw (IO.userError s!"pre-run sharded header tampered ('{base}#header'): expected {hdrExp.bytes}/{hdrExp.sha256}, actual {hdrBytes.size}/{hdrSha}")
-  -- Also ensure every isolatedInput is actually accounted for (no silent undeclared staging)
+      throw (IO.userError s!"pre-run input tampered ('{exp.logicalName}'): expected {exp.bytes}/{exp.sha256}, actual {sz}/{sha}")
+  -- Every isolated input is staged and counted in the key under the name its staging implies
   for inp in inputs do
     let staged := sandboxDir / inp.logicalName
     if !(← staged.pathExists) then
       throw (IO.userError s!"isolated input not present in sandbox: {inp.logicalName}")
+    let want := match inp.slice with
+      | some _ => InputSlice.sliceLogicalName inp.logicalName
+      | none => inp.logicalName
+    match expectedMap[inp.logicalName]? with
+    | some d =>
+      if d.logicalName != want then
+        throw (IO.userError s!"isolated input '{inp.logicalName}' is counted in the task key as '{d.logicalName}', not '{want}'")
+    | none =>
+      throw (IO.userError s!"isolated input '{inp.logicalName}' is staged but not counted in the task key")
+  -- Every key input is an isolated input (and not, for example, a path an upstream artifact fills)
+  let declared : Std.HashSet String := inputs.foldl (fun s i => s.insert i.logicalName) {}
+  for (stagedName, exp) in expectedMap.toArray do
+    if !declared.contains stagedName then
+      throw (IO.userError s!"task key input '{exp.logicalName}' is not an isolated input of the task")
+  if exactSandbox then
+    for rel in extraStaged do
+      if declared.contains rel then
+        throw (IO.userError s!"upstream artifact staged over the isolated input '{rel}'")
+    let allowed := extraStaged.foldl (fun s r => s.insert r) declared
+    for rel in ← walkRegularFiles sandboxDir do
+      if !allowed.contains rel then
+        throw (IO.userError s!"sandbox holds an undeclared file before the run: {rel}")
+
+/--
+Re-hash the live sources of the isolated inputs (the part `slice` names, or the whole file)
+against `taskKey.inputs`. A stage run in the formal tree (`cwdRole = "formal"`) reads its declared
+inputs at their live paths, so after it exits the runner checks that they are still the bytes its
+key names.
+-/
+def verifyIsolatedSources (inputs : Array IsolatedInput) (taskKey : TaskKey) : IO Unit := do
+  for inp in inputs do
+    let want := match inp.slice with
+      | some _ => InputSlice.sliceLogicalName inp.logicalName
+      | none => inp.logicalName
+    let some d := taskKey.inputs.find? (·.logicalName == want)
+      | throw (IO.userError s!"isolated input '{inp.logicalName}' is not counted in the task key as '{want}'")
+    let src := System.FilePath.mk inp.sourcePath
+    if !(← src.pathExists) then
+      throw (IO.userError s!"live input '{inp.logicalName}' missing: {src}")
+    if (← src.symlinkMetadata).type == .symlink then
+      throw (IO.userError s!"live input '{inp.logicalName}' became a symlink: {src}")
+    let (sz, sha) ← match inp.slice with
+      | some spec => InputSlice.sliceDigest src spec
+      | none => hashFile src
+    if sz != d.bytes || sha != d.sha256 then
+      throw (IO.userError s!"live input changed ('{want}'): expected {d.bytes}/{d.sha256}, actual {sz}/{sha}")
+
+/--
+The top-level entries of the formal tree that make up its sources and data: the Lean
+libraries, the comparison programs, and the data under `exchange`, `scripts`, and `tests`. The
+generated `.lake` and the repository's own `.git` are not among them. `policy-selftest` copies
+these entries and reads them from the live tree, so its key carries their whole contents
+(`formalTreeDigest`).
+-/
+def formalTreeEntries : List String := [
+  "Benitoite", "FormalCore", "FormalPlan", "FormalSuite",
+  "DesugarDiff", "BuiltinCheck", "CoverageDiff", "CoverageProgramDiff",
+  "SurfaceCheck", "IntervalDiff", "exchange", "scripts", "tests",
+  "Benitoite.lean", "FormalCore.lean", "FormalPlan.lean", "FormalSuite.lean",
+  "lean-toolchain", "lakefile.lean", "lake-manifest.json"
+]
+
+private partial def formalTreeFilesGo (root : System.FilePath) (rel : String) : IO (Array String) := do
+  let dir := if rel.isEmpty then root else root / rel
+  let mut out : Array String := #[]
+  for e in ← dir.readDir do
+    let childRel := if rel.isEmpty then e.fileName else s!"{rel}/{e.fileName}"
+    if rel.isEmpty && !formalTreeEntries.contains e.fileName then
+      continue
+    -- Hidden files (`.DS_Store` and the like) are not sources.
+    if e.fileName.startsWith "." then
+      continue
+    let md ← e.path.symlinkMetadata
+    if md.type == .symlink then
+      throw (IO.userError s!"formal tree: symlink rejected: {childRel}")
+    else if md.type == .dir then
+      out := out ++ (← formalTreeFilesGo root childRel)
+    else if md.type == .file then
+      out := out.push childRel
+  return out
+
+/--
+Digest of the whole formal tree (`formalTreeEntries`): every regular file under those entries,
+by relative path, size, and SHA-256. A symlink among them is refused.
+-/
+def formalTreeDigest (root : System.FilePath) : IO String := do
+  let rels := (← formalTreeFilesGo root "").qsort (· < ·)
+  let mut parts : Array Json := #[]
+  for rel in rels do
+    let (sz, sha) ← hashFile (root / rel)
+    parts := parts.push (Json.mkObj [("path", toJson rel), ("bytes", toJson sz), ("sha256", toJson sha)])
+  return canonicalSha256 (Json.arr parts)
 
 /-- Hash all produced files in `artDir` into sorted `ArtifactEntry` records. -/
 def inventoryArtifacts (artDir : System.FilePath) : IO (Array ArtifactEntry) := do

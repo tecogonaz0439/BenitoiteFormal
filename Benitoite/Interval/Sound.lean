@@ -1104,9 +1104,11 @@ theorem match_selection_ranges {abstract concrete source normal alts value selec
     (fun index known => localIndex_sound eval known) locals chosen
   have ranged := ranges_matchAlternativeEnv related entry (selected.reverse.map some)
     (by simp only [List.length_map, List.length_reverse]; exact selectSlots_length chosen)
+  have initial := range_extend_unknowns_models related (selected.reverse.map some)
+  rw [List.length_map, List.length_reverse, selectSlots_length chosen, count] at initial
   obtain ⟨joined, joinedAt, modeled⟩ := ranges_matchAlternativesEnv (alternatives := alts)
     (template := matchArmTemplate abstract (.base .integer) (matchArmBinders alts))
-    (by rw [same]; simp) entry ranged
+    initial (by rw [same]; simp) entry ranged
   have sameInner := Option.some.inj (joinedAt.symm.trans found)
   subst joined; exact modeled
 
@@ -1126,9 +1128,11 @@ theorem match_width_selection_ranges {abstract concrete source alts selected tra
     (fun index known => localValueIndex_sound eval known) locals chosen
   have ranged := ranges_matchKindAlternativeEnv related entry (selected.reverse.map some)
     (by simp only [List.length_map, List.length_reverse]; exact selectSlots_length chosen)
+  have initial := range_extend_unknowns_models related (selected.reverse.map some)
+  rw [List.length_map, List.length_reverse, selectSlots_length chosen, count] at initial
   obtain ⟨joined, joinedAt, modeled⟩ := ranges_matchKindAlternativesEnv (alternatives := alts)
     (template := matchKindArmTemplate abstract kind (matchArmBinders alts))
-    (by rw [same]; simp) entry ranged
+    initial (by rw [same]; simp) entry ranged
   have sameInner := Option.some.inj (joinedAt.symm.trans core)
   subst joined; exact modeled
 
@@ -1538,7 +1542,7 @@ private theorem base_normal_sound (fuel : Nat) {abstract concrete input outcome 
     | .unknownNormal _ _ _ unsupported _ =>
       rw [unknown_base (fuel + 1) unsupported abstract models]
       exact fun value _ => unknown_contains value
-    | .unknownFailed .. => intro value h; cases h
+    | .unknownCallReturned .. | .unknownFailed .. => intro value h; cases h
     | .integer .. | .negInt .. =>
       intro value h; cases h
       apply (mem_normalize _ _ _).mpr
@@ -3504,6 +3508,7 @@ private theorem base_warning_sound (fuel : Nat) {abstract concrete input outcome
       rw [List.append_nil] at full
       apply full.subset
       intro warning member; exact List.mem_append.mpr (then_warning member)
+    | .unknownCallReturned _ _ _ _ _ _ _ _ _ _ _ unknown _ _
     | .unknownNormal _ _ _ unknown _ | .unknownFailed _ _ unknown =>
       rw [unknown_base (fuel + 1) unknown abstract models]
       exact Good.emptyTrace (by simp [baseUnknown])

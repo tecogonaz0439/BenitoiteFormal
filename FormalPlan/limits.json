@@ -28,7 +28,7 @@
     "resource-trace-export": { "memoryRole": "none", "timeoutSec": 300 },
     "resource-http-export": { "memoryRole": "none", "timeoutSec": 300 },
     "desugar-export": { "memoryRole": "none", "timeoutSec": 900 },
-    "desugar-export-programs": { "memoryRole": "none", "timeoutSec": 900 },
+    "desugar-export-programs": { "memoryRole": "none", "timeoutSec": 1800 },
     "interval-export-identity": { "memoryRole": "none", "timeoutSec": 600 },
     "interval-export-manifest": { "memoryRole": "none", "timeoutSec": 600 },
     "interval-export-range": { "memoryRole": "none", "timeoutSec": 600 },

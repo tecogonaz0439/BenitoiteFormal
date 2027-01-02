@@ -7,10 +7,12 @@ build receipts prevent stale binaries from poisoning CAS.
 -/
 import Lean.Data.Json
 import FormalPlan.Types
+import FormalPlan.InputSlice
 
 namespace FormalPlan.Catalog
 open Lean
 open FormalPlan.Types
+open FormalPlan.InputSlice
 
 /--
 Default proof search parameters (only included in `TaskKey.config` of proof stages).
@@ -42,6 +44,11 @@ structure LeanBinRef where
   rootModules : List String
   semanticRootModules : Option (List String) := none
   fullClosureInKey : Bool := false
+  /-- The executable's command routing modules (the entry point and the module that maps a
+      subcommand to its handler). A key that carries only a handler's closure
+      (`semanticRootModules`) also carries these files themselves, so a change of the routing
+      (which handler a subcommand reaches, or how its arguments are passed) changes the key. -/
+  entryModules : List String := []
   deriving BEq, Repr, Inhabited
 
 /-- Rust executable dependency: `(toolName, binaryTemplate)`. -/
@@ -76,6 +83,10 @@ structure StageSpec where
   producesRustBin : Option RustBinRef := none
   /-- Whether this stage directly invokes Cargo against the processor workspace (no local bin receipt). -/
   usesRustWorkspace : Bool := false
+  /-- Whether the stage reads the whole formal tree from the live tree (`policy-selftest`): its
+      key then carries the digest of every file under `Cas.formalTreeEntries`, checked again
+      before and after the run (source check kind `formal-tree`). -/
+  formalTreeInKey : Bool := false
   /-- For `rust-check` test stages: the `(memberDir, rootFile)` roots whose `mod`/`#[path]` closures
       are audited for out-of-workspace runtime file reads during planning and pre/post-run
       (one source check per root). -/
@@ -88,6 +99,10 @@ structure StageSpec where
   upstreamArtifactSpecs : List (String × String × String) := []
   /-- Logical bundle paths (relative to bundle dir) that this stage actually reads. -/
   bundleInputs : List String := []
+  /-- Declared single-file inputs (from `formalInputs` or `bundleInputs`) of which the stage
+      reads only a part: the key carries the part's digest (`InputSlice.sliceLogicalName`) and
+      the sandbox holds only that part under the file's logical path. -/
+  slicedInputs : List (String × SliceSpec) := []
   /-- Logical formal fixture paths (relative to formal root) that this stage reads. -/
   formalInputs : List String := []
   /-- Logical processor fixture paths (relative to processor root) that this stage reads. -/
@@ -118,7 +133,8 @@ structure StageSpec where
   deriving Inhabited
 
 def binFormalPlan : LeanBinRef :=
-  { toolName := "formalPlan", binaryTemplate := "$PLAN", rootModules := ["FormalPlan.Main"] }
+  { toolName := "formalPlan", binaryTemplate := "$PLAN", rootModules := ["FormalPlan.Main"],
+    entryModules := ["FormalPlan.Main", "FormalPlan.Dispatch"] }
 
 /-- `policy-selftest` runs the whole tool against itself, so its key carries
     the full `FormalPlan.Main` closure (the single exception to semantic roots). -/
@@ -150,7 +166,8 @@ def binFormalPlanRetryBundle : LeanBinRef :=
   { binFormalPlan with semanticRootModules := some ["FormalPlan.Generators.RetryBundle"] }
 
 def binFormalSuite : LeanBinRef :=
-  { toolName := "formalSuite", binaryTemplate := "$SUITE", rootModules := ["FormalSuite.Main"] }
+  { toolName := "formalSuite", binaryTemplate := "$SUITE", rootModules := ["FormalSuite.Main"],
+    entryModules := ["FormalSuite.Main"] }
 
 /-- `formalSuite` per-subcommand semantic roots: each stage carries only
     the closure of the module implementing the subcommand it runs. -/
@@ -421,6 +438,12 @@ def fullBuildStages : List StageSpec := [
     cwdRole := "processor" }
 ]
 
+/-- The surface expectations table, which several stages read in part (`StageSpec.slicedInputs`). -/
+def expectationsPath : String := "scripts/check/fixtures/formal-surface-expectations.json"
+
+/-- The exchange manifest, which several stages read in part (`StageSpec.slicedInputs`). -/
+def exchangeManifestPath : String := "exchange/desugar_export/exchange-manifest.json"
+
 /-- The real proof exchange fixtures. Both `policy-selftest` (the version
     checks of `formalPlan self-test`) and `proof-independent` (the real
     fixture tests of `formalSuite proof-tests`) read them at run time, so
@@ -436,6 +459,13 @@ def fastStages : List StageSpec := fastBuildStages ++ [
   { name := "policy-selftest", category := "fast-formal",
     requiredLeanBins := [binFormalPlanSelfTest],
     formalInputs := proofFixtureInputs,
+    -- The self-test reads the language implementation's Rust sources (the runtime-read audit of
+    -- the proof responder and the CLI process tests, and the workspace closures it computes), so
+    -- its key carries the Rust workspace closure. It also copies the formal tree and reads its
+    -- limits, routing files, catalogs, manifests, and fixtures from the live tree, so its key
+    -- carries the whole formal tree.
+    usesRustWorkspace := true,
+    formalTreeInKey := true,
     cmdTemplate := "$PLAN",
     argsTemplate := ["self-test"],
     cwdRole := "formal" },
@@ -447,7 +477,13 @@ def fastStages : List StageSpec := fastBuildStages ++ [
     cwdRole := "formal" },
   { name := "check-evidence", category := "fast-formal",
     requiredLeanBins := [binFormalPlanCheckEvidence],
-    formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json"],
+    -- Besides the evidence files the rows name (`dynamicEvidenceInputs`), the check reads the
+    -- exchange manifest and the processor's routing manifest whenever a row's evidence or
+    -- approval needs them (`checkEvidenceFile`), so they are declared here and not left to
+    -- another row naming them as evidence.
+    formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json",
+      "exchange/desugar_export/exchange-manifest.json"],
+    processorInputs := ["crates/benitoite-cli/tests/desugar_export/routing-manifest.json"],
     dynamicEvidenceInputs := true,
     cmdTemplate := "$PLAN",
     argsTemplate := ["check-inputs", "evidence"],
@@ -479,7 +515,11 @@ def fastStages : List StageSpec := fastBuildStages ++ [
   { name := "proof-independent", category := "fast-formal",
     dependsOn := ["build-formalSuite"],
     requiredLeanBins := [binFormalSuiteProof],
-    formalInputs := ["tests/named-exchange"] ++ proofFixtureInputs,
+    -- The bundle certificate archive test (`testStandardBundleCertificateArchive`) reads the
+    -- archive and hashes the catalog it names, so both are key inputs.
+    formalInputs := ["tests/named-exchange",
+      "Benitoite/Exchange/standard/catalog.json",
+      "Benitoite/Exchange/standard/bundle-certificates.json"] ++ proofFixtureInputs,
     usesProofConfig := true,
     cmdTemplate := "$SUITE",
     argsTemplate := ["proof-tests", "--output", "$OUT/proof-tests.json"],
@@ -731,6 +771,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   { name := "p1-scope", category := "full-compare", memoryClass := .standard,
     dependsOn := ["build-formalSuite"],
     requiredLeanBins := [binFormalSuiteP1Scope],
+    slicedInputs := [(exchangeManifestPath, .objectFields #["named", "programs", "p1OutsideByGroup"])],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "exchange/desugar_export/exchange-manifest.json",
@@ -766,6 +807,9 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   { name := "program-desugar", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-desugarDiff"],
     requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff],
+    slicedInputs := [
+      (exchangeManifestPath, .objectFields #["programs", "p1OutsideByGroup"]),
+      (expectationsPath, .expectationOutOfScope)],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "exchange/desugar_export/exchange-manifest.json",
@@ -783,6 +827,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   { name := "program-builtins", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-builtinCheck"],
     requiredLeanBins := [binFormalSuiteGroup3Programs, binBuiltinCheck],
+    slicedInputs := [(expectationsPath, .expectationOutOfScope)],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -799,6 +844,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
   { name := "program-coverage", category := "full-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-coverageProgramDiff"],
     requiredLeanBins := [binFormalSuiteGroup3Programs, binCoverageProgramDiff],
+    slicedInputs := [(expectationsPath, .expectationOutOfScope)],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -920,6 +966,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff, binBuiltinCheck,
                            binCoverageProgramDiff, binSurfaceCheck, binSurfaceCheckAll]
       requiredRustBins := [binAnswerer]
+      slicedInputs := [(exchangeManifestPath, .manifestNamedStem stem)]
       formalInputs := [
         "exchange/desugar_export/exchange-manifest.json",
         "Benitoite/Exchange/standard/catalog.json",
@@ -1037,6 +1084,7 @@ def fullOnlyStages : List StageSpec := fullBuildStages ++ [
       "--output-dir", "$OUT"],
     cwdRole := "sandbox" },
   { name := "budget-whole-inner", category := "full-compare", memoryClass := .high,
+    slicedInputs := [(expectationsPath, .expectationInputs #[("golden", "budget-whole-inner")])],
     dependsOn := ["build-formalSuite", "build-surfaceCheck"],
     requiredLeanBins := [binFormalSuiteGroup4Range, binSurfaceCheck],
     formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json"],
@@ -1269,6 +1317,7 @@ def localComparisonStages : List StageSpec := [
   { name := "desugar", category := "local-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-desugarDiff"],
     requiredLeanBins := [binFormalSuiteGroup3Programs, binDesugarDiff],
+    slicedInputs := [(expectationsPath, .expectationOutOfScope)],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -1284,6 +1333,7 @@ def localComparisonStages : List StageSpec := [
   { name := "builtins", category := "local-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-builtinCheck"],
     requiredLeanBins := [binFormalSuiteGroup3Programs, binBuiltinCheck],
+    slicedInputs := [(expectationsPath, .expectationOutOfScope)],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"
@@ -1299,6 +1349,7 @@ def localComparisonStages : List StageSpec := [
   { name := "coverage-program", category := "local-compare", memoryClass := .high,
     dependsOn := ["build-formalSuite", "build-coverageProgramDiff"],
     requiredLeanBins := [binFormalSuiteGroup3Programs, binCoverageProgramDiff],
+    slicedInputs := [(expectationsPath, .expectationOutOfScope)],
     formalInputs := [
       "Benitoite/Exchange/standard/catalog.json",
       "scripts/check/fixtures/formal-surface-expectations.json"

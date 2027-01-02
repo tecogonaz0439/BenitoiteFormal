@@ -69,7 +69,7 @@ def RangeState.empty (scope : BindingScope) : RangeState :=
 def RangeState.extend (state : RangeState) (fact : Option RangeLocalFact) : RangeState :=
   ⟨state.scope.fresh, fact :: state.facts⟩
 
-/-- 合流・再包装・本体境界での忘却。端点が偶然同じでも由来を合成しない。 -/
+/-- 再包装・本体境界での忘却。端点が偶然同じでも由来を合成しない。 -/
 def RangeState.forget (state : RangeState) : RangeState := .empty ⟨[], state.scope.nextId⟩
 
 /-- 未知の入口は、任意の具体表現を持つ環境に対して成立する。 -/

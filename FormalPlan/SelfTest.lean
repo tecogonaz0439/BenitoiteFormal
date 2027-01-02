@@ -45,6 +45,8 @@ import FormalCore.Sys.Fs
 import FormalCore.Sys.ProcessExec
 import FormalCore.Sys.ProcessMonitor
 import FormalCore.Surface.IndependentBatch
+import FormalCore.Surface.ExpectationScope
+import FormalPlan.InputSlice
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
@@ -390,6 +392,10 @@ private def testCasReceiptsTamperAndFinal (tmpRoot : System.FilePath) : IO Unit 
   writePretty (s4Out / "run-manifest.json") (toJson badSidMan)
   assertThrows "verify --final rejects nonexistent sessionId" "not found in store"
     (verifyRun (s4Out / "execution-plan.json") s4Out store (requireFinal := true))
+  -- A `--session` that names no session of the plan is refused also without --final or --fresh.
+  assertThrows "finalize without --final rejects a nonexistent --session" "session 'nonexistent-session-999' not found"
+    (finalizeRun s4Plan store (tmpRoot / "s4-bad-session") (isFinal := false) (isFresh := false)
+      (sessionId? := some "nonexistent-session-999"))
   -- positive: verifying with plan rebuilt on another machine/commit/schemaVersion
   -- passes BOTH without roots and WITH `roots? := some ...` + `bundleOverride? := some ...`!
   let l2Proc := tmpRoot / "l2-proc"
@@ -889,36 +895,56 @@ private def testAxiomAudit : IO Unit := do
       throw (IO.userError s!"axiom audit accepted invalid sample #{idx}")
     idx := idx + 1
 
+/-- `surface-all` shards by input name, with the key and sandbox carrying only the parts of the
+    expectations table and the bundle files the shard reads (`InputSlice`):
+    (a) adding, removing, or changing an expectation row changes only the key of the shard of
+        that row's input;
+    (b) a shard with no expectation row still carries its (empty) part, so adding a row for one
+        of its inputs changes its key;
+    (c) a row naming no compared input is found by the orphan check `named-final` runs;
+    (d) `verifyIsolatedInputs` refuses a staged input the key does not count, an undeclared
+        file in the sandbox, and a changed part;
+    (e) changing a bundle row outside a shard leaves that shard's key alone, while a header field
+        changes every shard;
+    (f) inserting an input in the middle of the corpus changes only the key of its own shard. -/
 private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Unit := do
   let fakeFormal := tmpRoot / "shard-formal"
   let fakeProc := tmpRoot / "shard-proc"
   let bundle := tmpRoot / "shard-bundle"
   writeTestLimits fakeFormal
   IO.FS.createDirAll (fakeFormal / "Benitoite")
+  IO.FS.createDirAll (fakeFormal / "scripts" / "check" / "fixtures")
   IO.FS.createDirAll (fakeProc / "crates")
   IO.FS.createDirAll (bundle / "desugar")
   IO.FS.writeFile (fakeFormal / "lean-toolchain") "leanprover/lean4:v4.34.1\n"
   IO.FS.writeFile (fakeFormal / "lakefile.lean") "name = \"t\"\n"
   IO.FS.writeFile (fakeFormal / "lake-manifest.json") "{}\n"
   IO.FS.writeFile (fakeFormal / "Benitoite" / "Dummy.lean") "def x := 1\n"
-  let mkDoc (ver : Nat) (v2 : Nat) : Json :=
+  let count := 4
+  let names : Array String := (Array.range 12).map (s!"p{·}")
+  let bucket (n : String) : Nat := InputSlice.bucketOf "golden" n count
+  let row (n : String) (v : Nat) : Json :=
+    Json.mkObj [("group", toJson "golden"), ("name", toJson n), ("val", toJson v)]
+  let mkDoc (ver : Nat) (ns : Array String) (vals : String → Nat) (annotations : Bool) : Json :=
+    Json.mkObj ([("version", toJson ver), ("inputs", Json.arr (ns.map fun n => row n (vals n)))] ++
+      (if annotations then [("annotations", Json.mkObj [("tailMatch", toJson #[ns.size, 0])])] else []))
+  let writeBundle (ver : Nat) (ns : Array String) (vals : String → Nat) : IO Unit := do
+    writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc ver ns vals true)
+    writePretty (bundle / "desugar" / "named-programs-builtins.json") (mkDoc 10 ns (fun _ => 1) false)
+    writePretty (bundle / "desugar" / "named-programs-stdlib.json") (mkDoc 10 ns (fun _ => 2) false)
+  let expRowK (n : String) (kind : String) (reason : String) : Json :=
     Json.mkObj [
-      ("version", toJson ver),
-      ("inputs", Json.arr #[
-        Json.mkObj [("name", toJson "p0"), ("val", toJson (0 : Nat))],
-        Json.mkObj [("name", toJson "p1"), ("val", toJson (1 : Nat))],
-        Json.mkObj [("name", toJson "p2"), ("val", toJson v2)],
-        Json.mkObj [("name", toJson "p3"), ("val", toJson (3 : Nat))],
-        Json.mkObj [("name", toJson "p4"), ("val", toJson (4 : Nat))]
-      ])
-    ]
-  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 21 2)
-  writePretty (bundle / "desugar" / "named-programs-builtins.json") (mkDoc 10 20)
-  writePretty (bundle / "desugar" / "named-programs-stdlib.json") (mkDoc 10 200)
+      ("key", Json.mkObj [("group", toJson "golden"), ("input", toJson n), ("kind", toJson kind),
+        ("name", if kind == "program" then Json.null else toJson "f")]),
+      ("comparison", toJson "excluded"), ("reason", toJson reason)]
+  let expRow (n : String) (reason : String) : Json := expRowK n "program" reason
+  let expPath := fakeFormal / "scripts" / "check" / "fixtures" / "formal-surface-expectations.json"
+  let writeExp (rows : Array Json) : IO Unit := writePretty expPath (Json.arr rows)
   let roots : RepoRoots := { formal := fakeFormal, processor := fakeProc }
   let spec : Catalog.StageSpec := {
     name := "surface-all", category := "full-compare", memoryClass := .high,
     requiredLeanBins := [{ toolName := "dummy", binaryTemplate := "$SUITE", rootModules := ["Benitoite.Dummy"] }],
+    formalInputs := ["scripts/check/fixtures/formal-surface-expectations.json"],
     bundleInputs := [
       "desugar/named-programs-corpus.json",
       "desugar/named-programs-builtins.json",
@@ -928,24 +954,158 @@ private def testSurfaceAllShardingAndHeader (tmpRoot : System.FilePath) : IO Uni
     cmdTemplate := "$SUITE", argsTemplate := ["surface-all"]
   }
   let cfg : Catalog.ProofConfig := { proofSteps := 8192, proofMultiplier := 12, maxRounds := 2 }
-  let shards1 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
-  assertEq "shard count == 3" shards1.size 3
-  -- Verify ProofConfig args are derived directly from cfg
-  assertEq "proofSteps arg propagated" (shards1[0]!.args.contains "8192") true
-  assertEq "proofMultiplier arg propagated" (shards1[0]!.args.contains "12") true
-  -- Mutate ONLY input #2 -> shard 0 and shard 2 unchanged, shard 1 changes!
-  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 21 999)
-  let shards2 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
-  assertEq "shard0 unchanged after input[2] edit" shards1[0]!.taskDigest shards2[0]!.taskDigest
-  assertEq "shard2 unchanged after input[2] edit" shards1[2]!.taskDigest shards2[2]!.taskDigest
-  if shards1[1]!.taskDigest == shards2[1]!.taskDigest then
-    throw (IO.userError "shard1 did NOT change after input[2] edit")
-  -- Mutate top-level header (`version` 21 -> 22) -> ALL shards MUST change!
-  writePretty (bundle / "desugar" / "named-programs-corpus.json") (mkDoc 22 999)
-  let shards3 ← Prepare.shardSurfaceAll roots bundle spec cfg 2
-  for i in [:3] do
-    if shards2[i]!.taskDigest == shards3[i]!.taskDigest then
-      throw (IO.userError s!"shard {i} did NOT invalidate after top-level header mutation")
+  let plan : IO (Std.HashMap String PlanTask) := do
+    let ts ← Prepare.shardSurfaceAll roots bundle spec cfg count
+    return ts.foldl (fun m t => m.insert t.id t) {}
+  let shardId (b : Nat) : String := s!"surface-all-000{b}"
+  -- Only the shards of the given buckets differ between two plans (a new or vanished shard counts
+  -- as differing).
+  let onlyChanged (label : String) (p q : Std.HashMap String PlanTask) (changed : List Nat) : IO Unit := do
+    for b in [:count] do
+      let d1 := (p[shardId b]?).map (·.taskDigest)
+      let d2 := (q[shardId b]?).map (·.taskDigest)
+      if changed.contains b then
+        if d1 == d2 then throw (IO.userError s!"[self-test] {label}: shard {b} did not change")
+      else
+        assertEq s!"{label}: shard {b} unchanged" d2 d1
+  let nonEmpty := (List.range count).filter fun b => names.any (bucket · == b)
+  if nonEmpty.length < 2 then
+    throw (IO.userError "[self-test] surface-sharding: the test names fall in fewer than two buckets")
+  -- Bucket A holds at least two inputs, so a second row can be added for another of its inputs.
+  let some bA := nonEmpty.find? (fun b => (names.filter (bucket · == b)).size ≥ 2)
+    | throw (IO.userError "[self-test] surface-sharding: no bucket holds two of the test names")
+  let some bB := nonEmpty.find? (· != bA) | throw (IO.userError "internal")
+  let some nA := names.find? (bucket · == bA) | throw (IO.userError "internal")
+  let some nB := names.find? (bucket · == bB) | throw (IO.userError "internal")
+  writeBundle 21 names (fun _ => 0)
+  writeExp #[expRow nA "rustDiagnostic"]
+  let p0 ← plan
+  assertEq "one shard per non-empty bucket" p0.size nonEmpty.length
+  let some tA := p0[shardId bA]? | throw (IO.userError "[self-test] missing shard of bucket A")
+  assertEq "proofSteps arg propagated" (tA.args.contains "8192") true
+  assertEq "proofMultiplier arg propagated" (tA.args.contains "12") true
+  assertEq "no positional range args" (tA.args.contains "--first") false
+  assertEq "shard key names the bucket" (canonical tA.itemKey) (canonical (Json.mkObj [("shard", toJson bA), ("shards", toJson count)]))
+  for d in tA.taskKey.inputs do
+    if d.logicalName.endsWith ".json" then
+      throw (IO.userError s!"[self-test] shard key carries the whole file '{d.logicalName}'")
+  -- (a) change, add, and remove a row of an input of bucket A: only shard A changes.
+  writeExp #[expRow nA "noMainFile"]
+  let p1 ← plan
+  onlyChanged "(a) changed row" p0 p1 [bA]
+  let some nA2 := names.reverse.find? (bucket · == bA) | throw (IO.userError "internal")
+  if nA2 == nA then throw (IO.userError "[self-test] surface-sharding: bucket A has one input")
+  writeExp #[expRow nA "rustDiagnostic", expRow nA2 "noMainFile"]
+  let p2 ← plan
+  onlyChanged "(a) added row" p0 p2 [bA]
+  -- A row of another kind than `program` for an input of bucket A is also in shard A's part.
+  writeExp #[expRow nA "rustDiagnostic", expRowK nA "definition" "noMainFile"]
+  let p2k ← plan
+  onlyChanged "(a) added row of kind definition" p0 p2k [bA]
+  writeExp #[]
+  let p3 ← plan
+  onlyChanged "(a) removed row" p0 p3 [bA]
+  -- (b) bucket B has no rows; adding one changes only shard B.
+  writeExp #[expRow nA "rustDiagnostic", expRow nB "noMainFile"]
+  let p4 ← plan
+  onlyChanged "(b) row added to an empty part" p0 p4 [bB]
+  writeExp #[expRow nA "rustDiagnostic"]
+  -- (e) a bundle row of bucket B changes only shard B; a corpus header field changes all.
+  writeBundle 21 names (fun n => if n == nB then 7 else 0)
+  let p5 ← plan
+  onlyChanged "(e) bundle row of another shard" p0 p5 [bB]
+  writeBundle 22 names (fun _ => 0)
+  let p6 ← plan
+  onlyChanged "(e) header field" p0 p6 nonEmpty
+  -- (f) insert an input in the middle of the corpus: only its own shard changes.
+  let newName := "q-inserted"
+  let inserted := (names.extract 0 5).push newName ++ names.extract 5 names.size
+  writeBundle 21 inserted (fun _ => 0)
+  let p7 ← plan
+  onlyChanged "(f) inserted input" p0 p7 [bucket newName]
+  writeBundle 21 names (fun _ => 0)
+  -- The sandbox holds exactly the parts the key names.
+  let sandbox := tmpRoot / "shard-sandbox"
+  prepareIsolatedInputs sandbox tA.isolatedInputs
+  verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true)
+  let stagedExp ← readFileStrict (sandbox / "scripts/check/fixtures/formal-surface-expectations.json")
+  assertEq "sandbox expectations hold bucket A's rows" (canonical stagedExp) (canonical (Json.arr #[expRow nA "rustDiagnostic"]))
+  let stagedRows ← IO.mkRef (#[] : Array String)
+  let stagedHdr ← streamArrayFile (sandbox / "desugar/named-programs-corpus.json") "inputs" fun _ _ raw => do
+    let j ← IO.ofExcept (parseStrict (String.fromUTF8! raw))
+    stagedRows.modify (·.push ((j.getObjValAs? String "name").toOption.getD ""))
+  assertEq "sandbox corpus holds bucket A's inputs in order" (← stagedRows.get) (names.filter (bucket · == bA))
+  assertEq "sandbox corpus keeps the version" ((stagedHdr.get? "version").map canonical) (some "21")
+  assertEq "sandbox corpus blanks the whole-corpus annotations" ((stagedHdr.get? "annotations").map canonical) (some "{}")
+  -- (d) refusals.
+  IO.FS.writeFile (sandbox / "extra.json") "{}\n"
+  assertThrows "(d) undeclared sandbox file" "undeclared file"
+    (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true))
+  -- An upstream artifact staged at an input's path, or at another path, is refused or allowed.
+  let inRel := (tA.isolatedInputs[0]!).logicalName
+  assertThrows "(d) upstream artifact over an isolated input" "upstream artifact staged over the isolated input"
+    (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true) (extraStaged := #[inRel]))
+  verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey (exactSandbox := true) (extraStaged := #["extra.json"])
+  IO.FS.removeFile (sandbox / "extra.json")
+  -- A key input that is not an isolated input of the task (for example one an upstream artifact
+  -- would fill) is refused.
+  let fewer := tA.isolatedInputs.filter (·.logicalName != inRel)
+  assertThrows "(d) key input that is not an isolated input" "is not an isolated input of the task"
+    (verifyIsolatedInputs sandbox fewer tA.taskKey (exactSandbox := true) (extraStaged := #[inRel]))
+  let uncounted := tA.isolatedInputs.push { logicalName := "lakefile.lean", sourcePath := (fakeFormal / "lakefile.lean").toString }
+  prepareIsolatedInputs sandbox uncounted
+  assertThrows "(d) staged input not in the key" "not counted in the task key"
+    (verifyIsolatedInputs sandbox uncounted tA.taskKey)
+  IO.FS.removeFile (sandbox / "lakefile.lean")
+  let wholeStaged := tA.isolatedInputs.map fun i => { i with slice := none }
+  assertThrows "(d) whole file staged where the key names a part" "is counted in the task key as"
+    (verifyIsolatedInputs sandbox wholeStaged tA.taskKey)
+  IO.FS.writeFile (sandbox / "scripts/check/fixtures/formal-surface-expectations.json") "[]\n"
+  assertThrows "(d) changed part" "pre-run input tampered"
+    (verifyIsolatedInputs sandbox tA.isolatedInputs tA.taskKey)
+  -- The input-mutation test of `named-final` expects the error for the input it tampers with,
+  -- which with shards by input name is not a fixed input.
+  let some (_, mutNeedles) := FormalPlan.InputMutation.inputMutationReason? "named-final" "tamper-proof-report"
+    | throw (IO.userError "[self-test] tamper-proof-report is not registered")
+  let tamperedNeedle := FormalPlan.InputMutation.namedFinalProofReportNeedle "golden" nB
+  for nd in mutNeedles do
+    if (tamperedNeedle.splitOn nd).length < 2 then
+      throw (IO.userError s!"[self-test] tamper-proof-report needle '{nd}' is not in the error for the tampered input")
+  assertEq "tamper-proof-report expects the error named-final reports for the tampered input" tamperedNeedle
+    s!"named-final: shard excluded/outside input (golden, {nB}) has non-null surface run"
+  -- (c) orphan rows.
+  let corpus : (String × String) → Bool := fun (g, n) => g == "golden" && names.contains n
+  let budgetRow (kind : String) (nm : Json) : Json :=
+    Json.mkObj [("key", Json.mkObj [("group", toJson "golden"), ("input", toJson "budget-whole-inner"),
+      ("kind", toJson kind), ("name", nm)])]
+  assertEq "(c) rows of corpus inputs and the budget program row are not orphans"
+    (FormalCore.Surface.ExpectationScope.orphanExpectationRow? #[expRow nA "x", budgetRow "program" Json.null] corpus).isSome false
+  assertEq "(c) a row of a non-corpus input is an orphan"
+    (FormalCore.Surface.ExpectationScope.orphanExpectationRow? #[expRow nA "x", expRow "gone" "x"] corpus).isSome true
+  assertEq "(c) a non-program row of budget-whole-inner is an orphan"
+    (FormalCore.Surface.ExpectationScope.orphanExpectationRow? #[budgetRow "binding" (toJson "f")] corpus).isSome true
+  -- The other parts: a manifest's `named` element, chosen object fields, outOfScope rows.
+  let render (doc : Json) (sp : InputSlice.SliceSpec) : Option String :=
+    (InputSlice.renderFromDocument doc sp).toOption.map String.fromUTF8!
+  let manifest := Json.mkObj [
+    ("named", Json.arr #[Json.mkObj [("stem", toJson "a"), ("x", toJson 1)], Json.mkObj [("stem", toJson "b")]]),
+    ("programs", Json.arr #[]), ("other", toJson 3)]
+  assertEq "named stem part"
+    (render manifest (.manifestNamedStem "a"))
+    (some (canonical (Json.mkObj [("named", Json.arr #[Json.mkObj [("stem", toJson "a"), ("x", toJson 1)]])]) ++ "\n"))
+  assertEq "object fields part"
+    (render manifest (.objectFields #["programs", "missing"]))
+    (some (canonical (Json.mkObj [("programs", Json.arr #[])]) ++ "\n"))
+  let dupManifest := Json.mkObj [("named", Json.arr #[Json.mkObj [("stem", toJson "a")], Json.mkObj [("stem", toJson "a")]])]
+  assertEq "duplicate named stem refused"
+    ((InputSlice.renderFromDocument dupManifest (.manifestNamedStem "a")).toOption.isSome) false
+  let oos := Json.mkObj [("key", Json.mkObj [("group", toJson "g"), ("input", toJson "i"), ("kind", toJson "program"), ("name", Json.null)]),
+    ("comparison", toJson "notComparable"), ("reason", toJson "outOfScope"), ("rust", toJson 1)]
+  assertEq "outOfScope part keeps key, comparison, reason"
+    (render (Json.arr #[oos, expRow nA "x"]) .expectationOutOfScope)
+    (some (canonical (Json.arr #[Json.mkObj [
+      ("key", Json.mkObj [("group", toJson "g"), ("input", toJson "i"), ("kind", toJson "program"), ("name", Json.null)]),
+      ("comparison", toJson "notComparable"), ("reason", toJson "outOfScope")]]) ++ "\n"))
 
 private def testGenCatalog (tmpRoot : System.FilePath) : IO Unit := do
   let catDir := tmpRoot / "cat-test"
@@ -1755,7 +1915,10 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   IO.FS.createDirAll store
   writeTestLimits fRoot
   let roots : RepoRoots := { formal := fRoot, processor := pRoot }
-  let upDig := "1111111111111111111111111111111111111111111111111111111111111111"
+  -- The upstream entry's digest is the digest of its own key, as `run` writes it: the runner
+  -- accepts an upstream result under the same conditions as a reused one.
+  let upKey : TaskKey := ({ stage := "up-dir" } : TaskKey).normalize
+  let upDig := upKey.digest
   let upDir := Cas.taskDir store upDig
   IO.FS.createDirAll (upDir / "artifacts" / "programs")
   IO.FS.writeFile (upDir / "artifacts" / "programs" / "a.json") "{\"a\":1}\n"
@@ -1764,7 +1927,6 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   let (szA, shaA) ← hashFile (upDir / "artifacts" / "programs" / "a.json")
   let (szB, shaB) ← hashFile (upDir / "artifacts" / "programs" / "b.json")
   let (szM, shaM) ← hashFile (upDir / "artifacts" / "manifest.json")
-  let upKey : TaskKey := ({ stage := "up-dir" } : TaskKey).normalize
   let upRes : TaskResult := {
     taskDigest := upDig
     taskKey := upKey
@@ -1813,6 +1975,39 @@ private def testUpstreamDirStagingAndMemoryGuard (tmpRoot : System.FilePath) : I
   IO.FS.writeFile (upDir / "artifacts" / "programs" / "b.json") "{\"b\":999}\n"
   assertThrows "upstream dir file corruption rejected" "corrupted"
     (Runner.runTask roots store downTask opts)
+  IO.FS.writeFile (upDir / "artifacts" / "programs" / "b.json") "{\"b\":2}\n"
+  -- An upstream entry whose digest is not that of its own stored key is refused, as a reused
+  -- result would be.
+  let forgedDig := String.ofList (List.replicate 64 '1')
+  IO.FS.createDirAll (Cas.taskDir store forgedDig)
+  writePretty (Cas.taskDir store forgedDig / "result.json") (toJson { upRes with taskDigest := forgedDig })
+  let forgedTask := { downTask with
+    id := "down-forged-0000"
+    upstreamArtifacts := #[(forgedDig, "manifest.json", "interval/manifest.json")] }
+  assertThrows "upstream entry under a digest not its key's rejected" "stored task key has digest"
+    (Runner.runTask roots store forgedTask opts)
+  -- A stage run in the formal tree reads its inputs at their live paths: changing one during the
+  -- run fails the task, while an unchanged one passes.
+  let liveSrc := fRoot / "live-input.json"
+  IO.FS.writeFile liveSrc "{\"v\":1}\n"
+  let (liveSz, liveSha) ← hashFile liveSrc
+  let liveKey (case : String) : TaskKey := ({
+    stage := "live-input"
+    config := Json.mkObj [("case", Json.str case)]
+    inputs := #[{ logicalName := "live-input.json", bytes := liveSz, sha256 := liveSha }]
+  } : TaskKey).normalize
+  let liveTask (case : String) (script : String) : PlanTask := {
+    id := s!"live-input-{case}-0000", stage := "live-input"
+    taskKey := liveKey case, taskDigest := (liveKey case).digest
+    cmd := "/bin/sh", args := #["-c", script, "--", liveSrc.toString]
+    cwdRole := "formal"
+    isolatedInputs := #[{ logicalName := "live-input.json", sourcePath := liveSrc.toString }]
+    timeoutSec := 30
+    memoryLimitBytes := some (256 * 1024 * 1024) }
+  let (liveOk, _) ← Runner.runTask roots store (liveTask "same" "cat \"$1\" > /dev/null") opts
+  assertEq "unchanged live input passes" liveOk.status "passed"
+  let (liveBad, _) ← Runner.runTask roots store (liveTask "edited" "printf '{\"v\":2}\\n' > \"$1\"") opts
+  assertEq "live input changed during the run fails" liveBad.status "failed"
 
   -- Part B: Memory measurement guard when RSS measurement itself fails
   -- (simulated through the monitor's test hook; a real monitor error takes
@@ -2073,6 +2268,27 @@ private def testFreshStoreCheck (tmpRoot : System.FilePath) : IO Unit := do
   IO.FS.createDirAll (noRepB / "surface-report.json")
   assertEq "surface reports unreadable on both sides differ"
     (← reportVerdictDiffs "surface-all" noRepA noRepB).size 1
+  -- A report whose verdict fields are all null holds no verdict: it differs from an equally empty
+  -- report, from a missing one, and from a full one, and a field present on one side only is a
+  -- difference.
+  let nullRepA := root / "null-report-a"
+  let nullRepB := root / "null-report-b"
+  let fullRep := root / "full-report"
+  let missRep := root / "missing-report"
+  for d in [nullRepA, nullRepB, fullRep, missRep] do IO.FS.createDirAll d
+  IO.FS.writeFile (nullRepA / "surface-report.json") "{}\n"
+  IO.FS.writeFile (nullRepB / "surface-report.json") "{}\n"
+  IO.FS.writeFile (fullRep / "surface-report.json") (surfDoc 1 "matched" 20)
+  let nullBoth ← reportVerdictDiffs "surface-all" nullRepA nullRepB
+  assertEq "all-null surface reports on both sides differ" nullBoth.size 1
+  assertEq "all-null surface reports on both sides name both sides"
+    ((nullBoth.getD 0 "").splitOn "has no verdict fields on both sides").length 2
+  assertEq "an all-null surface report differs from a full one"
+    ((← reportVerdictDiffs "surface-all" nullRepA fullRep).getD 0 "" |>.splitOn "on the stored side").length 2
+  assertEq "an all-null surface report differs from a missing one"
+    (← reportVerdictDiffs "surface-all" missRep nullRepA).size 1
+  assertEq "a full surface report agrees with itself"
+    (← reportVerdictDiffs "surface-all" fullRep fullRep).size 0
   -- Through `runLocal`: the conflicting task is recorded as failed in the session, its dependent
   -- is not reached, and `finalize --fresh` and `finalize --final` refuse the run.
   let downKey : TaskKey := ({ stage := "fresh-check-down", config := Json.null } : TaskKey).normalize
@@ -2303,13 +2519,7 @@ private def withMutatedFile {α : Type} (path : System.FilePath) (extra : String
     trees the materialized stages read, and the Lake configuration files.
     Everything else (`.lake`, `.git`, documents, agent configuration) is
     not copied, keeping the copy small and fast under parallel runs. -/
-private def formalTreeCopyAllowlist : List String := [
-  "Benitoite", "FormalCore", "FormalPlan", "FormalSuite",
-  "DesugarDiff", "BuiltinCheck", "CoverageDiff", "CoverageProgramDiff",
-  "SurfaceCheck", "IntervalDiff", "exchange", "scripts", "tests",
-  "Benitoite.lean", "FormalCore.lean", "FormalPlan.lean", "FormalSuite.lean",
-  "lean-toolchain", "lakefile.lean", "lake-manifest.json"
-]
+private def formalTreeCopyAllowlist : List String := FormalPlan.Cas.formalTreeEntries
 
 /-- Recursive worker for `copyFormalTree`. -/
 private partial def copyTreeGo (src dst : System.FilePath) (rel : String) : IO Unit := do
@@ -2603,16 +2813,26 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
     changed "exec C edit changes exchange-tests key" (← mat "exchange-tests") baseSuite
     clearCache
     unchanged "exec C edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen)
-  -- Dispatch edit: the routing table decides no stage result.
+  -- Dispatch edit: the routing table decides which handler a subcommand reaches and how its
+  -- arguments are passed, so every `$PLAN` stage carries its bytes (`lean-entry:$PLAN`); the
+  -- `$SUITE` stages, routed by `FormalSuite/Main.lean`, do not.
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Dispatch.lean") probe (do
-    unchanged "dispatch edit leaves check-axioms key unchanged" (← matCheckAxioms) baseAxioms
+    changed "dispatch edit changes check-axioms key" (← matCheckAxioms) baseAxioms
     clearCache
-    unchanged "dispatch edit leaves standard-bundle-retry key unchanged" (← mat "standard-bundle-retry") baseRetry
+    changed "dispatch edit changes standard-bundle-retry key" (← mat "standard-bundle-retry") baseRetry
     clearCache
-    unchanged "dispatch edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen
+    changed "dispatch edit changes gen-cert-scan-check key" (← mat "gen-cert-scan-check") baseGen
+    clearCache
+    unchanged "dispatch edit leaves exchange-tests key unchanged" (← mat "exchange-tests") baseSuite
     clearCache
     changed "dispatch edit changes policy-selftest key" (← mat "policy-selftest") basePolicy)
+  -- FormalSuite routing edit: every `$SUITE` stage changes, no `$PLAN` stage does.
+  clearCache
+  let _ ← withMutatedFile (copyDir / "FormalSuite" / "Main.lean") probe (do
+    changed "suite routing edit changes exchange-tests key" (← mat "exchange-tests") baseSuite
+    clearCache
+    unchanged "suite routing edit leaves gen-cert-scan-check key unchanged" (← mat "gen-cert-scan-check") baseGen)
   -- Catalog edit: other stages' keys unchanged (settings travel in config).
   clearCache
   let _ ← withMutatedFile (copyDir / "FormalPlan" / "Catalog.lean") probe (do
@@ -2634,6 +2854,23 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   clearCache
   let _ ← withMutatedFile (copyDir / "scripts" / "check" / "fixtures" / "formal-surface-approval.md") probe (do
     unchanged "unrelated document edit leaves proof-independent key unchanged" (← mat "proof-independent") baseProofIndependent)
+  -- `policy-selftest` copies the formal tree and reads its limits, routing files, catalogs,
+  -- manifests, and fixtures from the live tree, so its key carries the whole formal tree: an
+  -- edit of any of them changes the key, and the planned `formal-tree` source check refuses it.
+  if !(basePolicy.taskKey.tools.any (·.name == "formal-tree")) then
+    throw (IO.userError "[self-test] policy-selftest: task key is missing formal-tree")
+  Runner.verifySourceChecks copyRoots basePolicy.sourceChecks "[self-test pre-run]"
+  for rel in ["FormalPlan/limits.json", "FormalSuite/Main.lean", "tests/batch3-exchange/manifest.json",
+      "exchange/desugar_export/exchange-manifest.json", "Benitoite/Exchange/standard/catalog.json",
+      "scripts/check/fixtures/formal-surface-expectations.json",
+      "scripts/check/fixtures/formal-surface-approval.md"] do
+    clearCache
+    -- A JSON file gains trailing white space, which keeps it valid for the planner's own reads.
+    let extra := if rel.endsWith ".json" then " \n" else probe
+    let _ ← withMutatedFile (copyDir / rel) extra (do
+      changed s!"{rel} edit changes policy-selftest key" (← mat "policy-selftest") basePolicy
+      assertThrows s!"{rel} edit refused by the formal-tree source check" "source closure mismatch for 'formal-tree'"
+        (Runner.verifySourceChecks copyRoots basePolicy.sourceChecks "[self-test pre-run]"))
   -- The real bundle retry reads the standard bundle test and the fixed
   -- certificate archive at run time, and runs the retry handler, so an edit
   -- of any of them changes its key; an unrelated document does not. The
@@ -2903,6 +3140,48 @@ private def testSemanticKeyPartition (tmpRoot : System.FilePath) : IO Unit := do
   assertEq "whole real tree unchanged by semantic key partition suite"
     (← snapshotWholeTree roots.formal) wholeHashBefore
 
+/-- The `benitoite-formal-*` scope unit a `/proc/<pid>/cgroup` text names:
+    the innermost such segment of the unified hierarchy's `0::` line, read
+    as `Runner.scopeChild` reads it (lines of other hierarchies are not
+    looked at). -/
+private def cgroupScopeUnit? (text : String) : Option String := Id.run do
+  let mut rel : Option String := none
+  for line in text.splitOn "\n" do
+    if line.startsWith "0::" then
+      rel := some ((line.drop 3).trimAscii.toString)
+  match rel with
+  | none => none
+  | some r =>
+    ((r.splitOn "/").filter fun seg =>
+      seg.startsWith "benitoite-formal-" && seg.endsWith ".scope").getLast?
+
+/-- Whether a `systemctl list-units --no-legend --full` listing has a row
+    whose unit column is exactly `unit` (a leading status marker such as
+    `●` is skipped). -/
+private def unitListed (listing unit : String) : Bool :=
+  (listing.splitOn "\n").any fun line =>
+    let cols := (line.trimAscii.toString.splitOn " ").filter (· != "")
+    let cols := match cols with
+      | m :: rest => if m == "●" || m == "*" then rest else cols
+      | [] => []
+    cols.head? == some unit
+
+/-- Waits, listing `rounds` more times 200 ms apart, until `unit` is no
+    longer registered. `list` gives the exit code, standard output, and
+    standard error of one listing; a listing that fails is an error, never
+    an empty listing. -/
+private def waitScopeUnitGone (list : IO (UInt32 × String × String)) (unit : String)
+    (rounds : Nat := 25) : IO Unit := do
+  for i in [0:rounds + 1] do
+    let (code, out, err) ← list
+    if code != 0 then
+      throw (IO.userError s!"[self-test] linux cgroup escaped timeout: systemctl list-units exited {code}: {err.trimAscii}")
+    if !(unitListed out unit) then
+      return
+    if i < rounds then
+      IO.sleep 200
+  throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's scope unit {unit} remains registered after the run")
+
 /--
 Short-lived process measurement: commands that finish before (or between)
 monitor samples are still measured from the kernel's peak record, a brief
@@ -2928,10 +3207,42 @@ into a managed child (including a deliberately non-close-on-exec parent
 fd) and capture duplicates are close-on-exec, a
 blocked stdin transfer stays under its deadline, the pure cgroup
 verdict judges OOM/within-limit/unmeasured records from the kernel
-evidence alone (Linux only for the scope runs themselves), and the
-captured streams stay byte-exact.
+evidence alone (Linux only for the scope runs themselves), the captured
+streams stay byte-exact, and the scope check after a cgroup timeout reads
+its unit from the `0::` line, compares the unit column whole, and fails
+on a failing listing.
 -/
 private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
+  -- The scope unit is read from the `0::` line only, and the innermost
+  -- `benitoite-formal-*` segment of it is taken.
+  assertEq "cgroup scope unit: unified line"
+    (cgroupScopeUnit? "0::/user.slice/app.slice/benitoite-formal-1-2.scope/child\n")
+    (some "benitoite-formal-1-2.scope")
+  assertEq "cgroup scope unit: other hierarchies' lines are not read"
+    (cgroupScopeUnit? "0::/app.slice/benitoite-formal-1-2.scope/child\n1:name=systemd:/app.slice/benitoite-formal-9-9.scope\n")
+    (some "benitoite-formal-1-2.scope")
+  assertEq "cgroup scope unit: innermost scope"
+    (cgroupScopeUnit? "0::/app.slice/benitoite-formal-5-5.scope/child/app.slice/benitoite-formal-1-2.scope/child")
+    (some "benitoite-formal-1-2.scope")
+  assertEq "cgroup scope unit: none without a 0:: line"
+    (cgroupScopeUnit? "1:name=systemd:/app.slice/benitoite-formal-9-9.scope\n") none
+  -- A listed unit is found by its whole unit column only.
+  assertEq "unit listed: plain row"
+    (unitListed "  benitoite-formal-1-2.scope loaded active running x\n" "benitoite-formal-1-2.scope") true
+  assertEq "unit listed: row with a status marker"
+    (unitListed "● benitoite-formal-1-2.scope loaded failed failed x\n" "benitoite-formal-1-2.scope") true
+  assertEq "unit listed: another unit's row"
+    (unitListed "  benitoite-formal-1-23.scope loaded active running x\n  xbenitoite-formal-1-2.scope loaded active running x\n"
+      "benitoite-formal-1-2.scope") false
+  assertEq "unit listed: empty listing" (unitListed "" "benitoite-formal-1-2.scope") false
+  -- A failing listing is an error, not an empty listing; a unit that stays
+  -- listed is an error; a listing without the unit passes.
+  assertThrows "scope wait: failing listing" "systemctl list-units exited 1: Failed to connect to bus"
+    (waitScopeUnitGone (pure (1, "", "Failed to connect to bus\n")) "benitoite-formal-1-2.scope" 0)
+  assertThrows "scope wait: unit stays listed" "remains registered"
+    (waitScopeUnitGone (pure (0, "  benitoite-formal-1-2.scope loaded active running x\n", ""))
+      "benitoite-formal-1-2.scope" 0)
+  waitScopeUnitGone (pure (0, "", "")) "benitoite-formal-1-2.scope" 0
   -- 20 parallel runs of a command that exits within a few milliseconds.
   let mkTrue : IO CmdResult := FormalCore.Sys.ProcessMonitor.runManaged {
     cmd := "/usr/bin/true", args := #[],
@@ -3526,27 +3837,17 @@ private def testShortLivedProcesses (tmpRoot : System.FilePath) : IO Unit := do
     let cgEscCgroupFile := tmpRoot / "escaped-cgroup-timeout.pid.cgroup"
     let cgEscCgroup ← try IO.FS.readFile cgEscCgroupFile
       catch _ => throw (IO.userError "[self-test] linux cgroup escaped timeout: the run recorded no cgroup")
-    -- `/proc/self/cgroup` may hold several lines (one per hierarchy); split into lines first, then into path segments.
-    let cgEscSegs := (cgEscCgroup.splitOn "\n").flatMap fun line => line.trimAscii.toString.splitOn "/"
-    let cgEscUnit ← match (cgEscSegs.filter fun seg =>
-        seg.startsWith "benitoite-formal-" && seg.endsWith ".scope").getLast? with
+    let cgEscUnit ← match cgroupScopeUnit? cgEscCgroup with
       | some u => pure u
       | none => throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's cgroup '{cgEscCgroup.trimAscii}' names no benitoite-formal-* scope")
-    let mut scopeRounds : Nat := 0
-    let mut scopeResidue := true
-    while scopeResidue && scopeRounds < 25 do
-      let units ← IO.Process.output
-        { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
-            "--full", "--no-legend", "--no-pager"] }
-      if units.exitCode != 0 then
-        throw (IO.userError s!"[self-test] linux cgroup escaped timeout: systemctl list-units exited with {units.exitCode}: {units.stderr.trimAscii}")
-      if (units.stdout.splitOn cgEscUnit).length > 1 then
-        IO.sleep 200
-        scopeRounds := scopeRounds + 1
-      else
-        scopeResidue := false
-    if scopeResidue then
-      throw (IO.userError s!"[self-test] linux cgroup escaped timeout: the run's scope unit {cgEscUnit} remains registered after the run")
+    -- The listing is narrowed to the unit by name and shown in full, and
+    -- the unit column of each row is compared whole.
+    waitScopeUnitGone (do
+        let units ← IO.Process.output
+          { cmd := "systemctl", args := #["--user", "list-units", "--type=scope", "--all",
+              "--no-legend", "--no-pager", "--full", "--", cgEscUnit] }
+        pure (units.exitCode, units.stdout, units.stderr))
+      cgEscUnit
   else
     IO.println " [self-test] linux cgroup scope check skipped (not Linux)"
   -- A spawn failure is a hard error, never a silent pass.
@@ -3591,13 +3892,69 @@ private def checkStageEnvOutput (out : String) (workRoot : String) (allowed : Li
     if look k != some v then
       throw s!"stage {k} is {look k}, expected {v}"
 
+/-- Probe values of the user session's variables, for the `stage-env`
+    suite's session children. They are never a real session: a child that
+    sets them starts no `systemd-run`. -/
+private def stageEnvSessionProbes : List (String × String) :=
+  [("XDG_RUNTIME_DIR", "/run/user/4242-stage-env-probe"),
+   ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/4242-stage-env-probe/bus")]
+
+/-- The variable that marks a session child of the `stage-env` suite, with
+    the mode `set` (both session variables set to the probes) or `unset`
+    (both removed). -/
+private def stageEnvSessionChildVar : String := "BENITOITE_STAGE_ENV_SESSION_CHILD"
+
+/-- The key of a materialized stage built from the files under `dir` (the
+    same files in the parent and in the session children), so that a key
+    computed with and without the session variables can be compared. -/
+private def stageEnvSessionKeyDigest (dir : System.FilePath) : IO String := do
+  let fDir := dir / "formal"
+  let pDir := dir / "processor"
+  if !(← (fDir / "FormalPlan" / "limits.json").pathExists) then writeTestLimits fDir
+  IO.FS.createDirAll pDir
+  let spec : Catalog.StageSpec := { name := "policy-selftest", category := "fast-formal", cmdTemplate := "true", argsTemplate := [] }
+  let t ← Prepare.materializeStage { formal := fDir, processor := pDir } none spec {}
+  return t.taskDigest
+
+/-- Inside a session child: the stage environment composed from this
+    process's environment carries the session variables exactly when this
+    process has them (mode `set`), adds nothing else for them, and the key
+    of a materialized stage is the parent's, whatever the session
+    variables are. -/
+private def stageEnvSessionChild (mode : String) : IO Unit := do
+  let names := FormalPlan.StageEnv.sessionEnvNames
+  let parent ← FormalPlan.StageEnv.readParentEnv
+  let composed := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home" parent
+  let seen := composed.toList.filterMap fun (k, v) =>
+    if names.contains k then some (k, v.getD "?") else none
+  if mode != "set" && mode != "unset" then
+    throw (IO.userError s!"[self-test] stage-env session child: unknown mode '{mode}'")
+  let want := if mode == "set" then stageEnvSessionProbes else []
+  assertEq s!"stage environment session variables ({mode})" seen want
+  let without := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    (parent.filter fun (k, _) => !names.contains k)
+  assertEq s!"stage environment besides the session variables ({mode})"
+    (composed.toList.filter fun (k, _) => !names.contains k) without.toList
+  let dir ← match ← IO.getEnv "BENITOITE_STAGE_ENV_SESSION_KEY_DIR" with
+    | some d => pure (System.FilePath.mk d)
+    | none => throw (IO.userError "[self-test] stage-env session child has no key directory")
+  let parentDigest := (← IO.getEnv "BENITOITE_STAGE_ENV_SESSION_KEY_DIGEST").getD ""
+  assertEq s!"the session variables do not change a stage key ({mode})"
+    (← stageEnvSessionKeyDigest dir) parentDigest
+
 /-- A stage process starts from an empty environment: only the fixed
     variables, its own temporary directory and empty home, and the
     allowlisted parent variables reach it. The suite re-runs itself in a
     child whose environment carries `RUSTFLAGS`, a further `BENITOITE_*`
     variable, and a home without toolchain variables, so the checks see a
-    parent environment that holds what a stage must not see. -/
+    parent environment that holds what a stage must not see. Two more
+    children, one with the user session's variables set to probe values and
+    one with them removed, check that a stage gets them exactly when its
+    parent has them and that a stage key does not depend on them. -/
 private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
+  if let some mode ← IO.getEnv stageEnvSessionChildVar then
+    stageEnvSessionChild mode
+    return
   -- The environment as composed (pure): probes dropped, toolchain homes
   -- resolved from the parent's HOME, fixed values in place.
   let composed := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
@@ -3609,6 +3966,21 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
      ("TMPDIR", "/w/tmp"), ("TMP", "/w/tmp"), ("TEMP", "/w/tmp"), ("HOME", "/w/home"),
      ("LANG", "C.UTF-8"), ("TZ", "UTC"),
      ("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan")]
+  -- The user session's variables pass when the parent has them, after
+  -- the other inherited variables; a parent without them (above) or with
+  -- an empty value composes no entry for them.
+  let withSession := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    [("PATH", "/bin"), ("HOME", "/h"), ("XDG_RUNTIME_DIR", "/run/user/7"),
+     ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/7/bus"), ("RUSTUP_HOME", "/r")]
+  assertEq "stage environment with the user session's variables"
+    ((withSession.map fun (k, v) => (k, v.getD "?")).toList.drop 12)
+    [("PATH", "/bin"), ("CARGO_HOME", "/h/.cargo"), ("RUSTUP_HOME", "/r"), ("ELAN_HOME", "/h/.elan"),
+     ("XDG_RUNTIME_DIR", "/run/user/7"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/7/bus")]
+  let emptySession := FormalPlan.StageEnv.stageEnv "/p" "/f" "/w/tmp" "/t" "/w/home"
+    [("PATH", "/bin"), ("HOME", "/h"), ("XDG_RUNTIME_DIR", ""), ("DBUS_SESSION_BUS_ADDRESS", ""),
+     ("RUSTUP_HOME", "/r")]
+  assertEq "an empty session variable composes no entry"
+    (emptySession.map (·.1)).toList (composed.map (·.1)).toList
   -- The cgroup helper's empty-environment arguments round-trip.
   match splitClearEnvHelperArgs ((clearEnvHelperArgs #[("A", some "1"), ("B", none), ("C", some "x=y")]).toList ++ ["cmd", "arg"]) with
   | .ok (some kvs, rest) =>
@@ -3635,6 +4007,24 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
   | .ok _ => throw (IO.userError "[self-test] a short --clear-env list was accepted")
   let probesSet ← stageEnvProbes.allM fun (k, v) => do pure ((← IO.getEnv k) == some v)
   if !probesSet then
+    -- Two session children, one with both session variables set to probe
+    -- values and one with both removed, compose the stage environment from
+    -- their own environment and recompute this key.
+    let keyDir := tmpRoot / "stage-env-session-key"
+    let keyDigest ← stageEnvSessionKeyDigest keyDir
+    let sessionModes : List (String × List (String × Option String)) := [
+      ("set", stageEnvSessionProbes.map fun (k, v) => (k, some v)),
+      ("unset", FormalPlan.StageEnv.sessionEnvNames.map fun k => (k, none))]
+    for (mode, sessionEnv) in sessionModes do
+      let sres ← runTimed {
+        cmd := (← IO.appPath).toString, args := #["self-test", "--only", "stage-env"],
+        env := (sessionEnv ++ [(stageEnvSessionChildVar, some mode),
+          ("BENITOITE_STAGE_ENV_SESSION_KEY_DIR", some keyDir.toString),
+          ("BENITOITE_STAGE_ENV_SESSION_KEY_DIGEST", some keyDigest),
+          ("BENITOITE_FORMAL_TMP", some tmpRoot.toString)]).toArray,
+        timeoutSec := some 120 }
+      if sres.exitCode != 0 then
+        throw (IO.userError s!"[self-test] stage-env session child ({mode}) failed (exit {sres.exitCode}):\n{sres.stdout}\n{sres.stderr}")
     let parentHome := tmpRoot / "stage-env-parent-home"
     IO.FS.createDirAll parentHome
     -- The child's PATH starts with stand-ins for the toolchain commands
@@ -3686,7 +4076,18 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
     ("PATH", parentPath), ("CARGO_HOME", s!"{parentHome}/.cargo"),
     ("RUSTUP_HOME", s!"{parentHome}/.rustup"), ("ELAN_HOME", s!"{parentHome}/.elan"),
     ("LANG", "C.UTF-8"), ("TZ", "UTC"), ("CARGO_INCREMENTAL", "0"), ("CARGO_NET_OFFLINE", "true")]
-  match checkStageEnvOutput out workRoot allowed expected with
+  -- The session variables this process has reach the stage with the same
+  -- values; those it lacks do not appear.
+  let mut sessionExpected : List (String × String) := []
+  for k in FormalPlan.StageEnv.sessionEnvNames do
+    match ← IO.getEnv k with
+    | some v =>
+      if !v.isEmpty then sessionExpected := sessionExpected ++ [(k, v)]
+    | none => pure ()
+  for k in FormalPlan.StageEnv.sessionEnvNames do
+    if !(sessionExpected.any (·.1 == k)) && (out.splitOn "\n").any (·.startsWith s!"{k}=") then
+      throw (IO.userError s!"[self-test] stage process sees {k}, which its parent does not have\n{out}")
+  match checkStageEnvOutput out workRoot allowed (expected ++ sessionExpected) with
   | .ok () => pure ()
   | .error e => throw (IO.userError s!"[self-test] stage environment: {e}\n{out}")
   -- A bundle export process starts from the same empty environment, with
@@ -3702,9 +4103,12 @@ private def testStageEnv (tmpRoot : System.FilePath) : IO Unit := do
     [("BENITOITE_STAGE_ENV_EXPORT", "$BUNDLE/x")] false (tmpRoot / "dummy-plan")
     (tmpRoot / "stage-env-cargo") 60 exportEnvRoot
   let exportOutText ← IO.FS.readFile (exportBundle / "logs" / "env-probe.stdout.log")
+  for k in FormalPlan.StageEnv.sessionEnvNames do
+    if !(sessionExpected.any (·.1 == k)) && (exportOutText.splitOn "\n").any (·.startsWith s!"{k}=") then
+      throw (IO.userError s!"[self-test] export process sees {k}, which its parent does not have\n{exportOutText}")
   match checkStageEnvOutput exportOutText exportEnvRoot.toString
       (allowed ++ ["CARGO_PROFILE_TEST_OPT_LEVEL", "BENITOITE_STAGE_ENV_EXPORT"])
-      (expected ++ [("CARGO_PROFILE_TEST_OPT_LEVEL", "1"),
+      (expected ++ sessionExpected ++ [("CARGO_PROFILE_TEST_OPT_LEVEL", "1"),
         ("BENITOITE_STAGE_ENV_EXPORT", s!"{exportOut}/x")]) with
   | .ok () => pure ()
   | .error e => throw (IO.userError s!"[self-test] export environment: {e}\n{exportOutText}")

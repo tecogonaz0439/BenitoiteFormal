@@ -116,10 +116,10 @@ def hull (base left right : List AbstractSlot) : Scan (List AbstractSlot) := fra
       let tail ← hull rest (left.drop 1) (right.drop 1)
       consSlot joined tail
 
-/-- 左右の合流後も基準環境の同定表を保つ。 -/
+/-- 左右の合流後も基準環境の同定表と Range の記録を保つ。 -/
 def joinEnvs (base left right : AbstractEnv) : Scan AbstractEnv := do
   let locals ← hull base.locals left.locals right.locals
-  pure { base with locals := locals, ranges := base.ranges.forget }
+  pure { base with locals := locals }
 
 /-- 到達不能は成功したnoneであり、停止とは異なる。 -/
 def joinEnvs? (base : AbstractEnv) (left right : Option AbstractEnv) : Scan (Option AbstractEnv) :=

@@ -757,7 +757,8 @@ def runSurfaceAllPart (bins : BinPaths) (desugarDir expectationsPath outDir : Sy
 
   -- Verify all rows against `formal-surface-expectations.json`
   let invPaths ← collectInventoryPaths outDir outDir
-  let unitExp ← IO.ofExcept (filterExpectationsForRowKeys allExpectations allRowKeys)
+  -- Every expectation row of a compared input, whatever its kind: each must be observed.
+  let unitExp ← IO.ofExcept (filterExpectationsForInputs allExpectations (selected.map fun (g, n, _, _) => (g, n)))
   let verifyRes := verifyComparisonRows "surface-all" allRowKeys unitExp allRows invPaths
   let (passed, gateErr, cmpCountsJson) := match verifyRes with
     | .ok cnts => (true, "", toJson cnts)

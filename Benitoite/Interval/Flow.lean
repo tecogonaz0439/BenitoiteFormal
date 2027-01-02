@@ -630,9 +630,9 @@ def hullSlots : List AbstractSlot → List AbstractSlot → List AbstractSlot �
               (integerKindAt (AbstractEnv.ofLocals right) kind 0))
         | _ => slot) :: hullSlots rest (left.drop 1) (right.drop 1)
 
-/-- 合流は元の環境の同定表を保存する。 -/
+/-- 合流は基準の位置順を保ち、同定表と Range の記録をそのまま使う。 -/
 def hullEnv (base left right : AbstractEnv) : AbstractEnv :=
-  { base with locals := hullSlots base.locals left.locals right.locals, ranges := base.ranges.forget }
+  { base with locals := hullSlots base.locals left.locals right.locals }
 
 /-- 片方の枝を表す具体環境は、凸包による合流後も失わない。 -/
 theorem models_hullEnv {base left right concrete} (models : Models base concrete)
@@ -693,8 +693,9 @@ def joinConditionEnvs (base : AbstractEnv) : Option AbstractEnv → Option Abstr
   | left, none => left
   | some left, some right => some (hullEnv base left right)
 
-/-- 合流で由来を捨て、単独の到達経路ではその対応を保つ。 -/
-theorem ranges_joinConditionEnvs {base left right concrete}
+/-- 二経路なら基準の由来を、単独の到達経路ならその経路の由来を保つ。 -/
+theorem ranges_joinConditionEnvs {base : AbstractEnv} {left right concrete}
+    (initial : base.ranges.Models concrete)
     (branch : (∃ env, left = some env ∧ env.ranges.Models concrete) ∨
       (∃ env, right = some env ∧ env.ranges.Models concrete)) :
     ∃ env, joinConditionEnvs base left right = some env ∧ env.ranges.Models concrete := by
@@ -706,7 +707,7 @@ theorem ranges_joinConditionEnvs {base left right concrete}
   · rcases branch with ⟨env, h, related⟩ | ⟨_, h, _⟩
     · cases h; exact ⟨_, rfl, related⟩
     · contradiction
-  · exact ⟨_, rfl, range_forget_models _ _⟩
+  · exact ⟨_, rfl, initial⟩
 
 /-- 到達したどちらか一方の環境が対応すれば、合流の入口も存在し対応する。 -/
 theorem joinConditionEnvs_models {base left right concrete} (models : Models base concrete)
@@ -797,7 +798,7 @@ theorem ranges_conditionEnv {env : AbstractEnv} {concrete : ConcreteEnv}
       cases first : conditionEnv env left false with
       | some branch =>
         have h := ranges_joinConditionEnvs (base := env)
-          (right := (conditionEnv env left true).bind (fun inner => conditionEnv inner right false))
+          (right := (conditionEnv env left true).bind (fun inner => conditionEnv inner right false)) related
           (Or.inl ⟨branch, first, ranges_conditionEnv related left false first⟩)
         obtain ⟨joined, entry, modeled⟩ := h
         have := Option.some.inj (entry.symm.trans found)
@@ -818,7 +819,7 @@ theorem ranges_conditionEnv {env : AbstractEnv} {concrete : ConcreteEnv}
       cases first : conditionEnv env left true with
       | some branch =>
         have h := ranges_joinConditionEnvs (base := env)
-          (right := (conditionEnv env left false).bind (fun inner => conditionEnv inner right true))
+          (right := (conditionEnv env left false).bind (fun inner => conditionEnv inner right true)) related
           (Or.inl ⟨branch, first, ranges_conditionEnv related left true first⟩)
         obtain ⟨joined, entry, modeled⟩ := h
         have := Option.some.inj (entry.symm.trans found)
@@ -1130,7 +1131,8 @@ theorem ranges_matchKindAlternativeEnv {kind env concrete source normal alt inne
     split <;> exact related
 
 /-- 実際の選択肢の成功由来の対応を、選択肢全体の合流へ移す。 -/
-theorem ranges_matchAlternativesEnv {template env source type normal alternatives concrete alt inner}
+theorem ranges_matchAlternativesEnv {template : AbstractEnv} {env source type normal alternatives concrete alt inner}
+    (initial : template.ranges.Models concrete)
     (member : alt ∈ alternatives)
     (entry : matchAlternativeEnv env source type normal alt = some inner)
     (related : inner.ranges.Models concrete) :
@@ -1139,15 +1141,16 @@ theorem ranges_matchAlternativesEnv {template env source type normal alternative
   induction alternatives with
   | nil => contradiction
   | cons head rest ih =>
-    apply ranges_joinConditionEnvs
+    apply ranges_joinConditionEnvs initial
     simp only [List.mem_cons] at member
     rcases member with same | later
     · subst head; exact Or.inl ⟨inner, entry, related⟩
     · obtain ⟨joined, found, modeled⟩ := ih later
       exact Or.inr ⟨joined, found, modeled⟩
 
-/-- 六幅の選択肢の合流も、到達した選択肢の対応だけを用いる。 -/
-theorem ranges_matchKindAlternativesEnv {kind template env source normal alternatives concrete alt inner}
+/-- 六幅の選択肢の合流も、雛形と到達した選択肢の対応を用いる。 -/
+theorem ranges_matchKindAlternativesEnv {kind} {template : AbstractEnv} {env source normal alternatives concrete alt inner}
+    (initial : template.ranges.Models concrete)
     (member : alt ∈ alternatives)
     (entry : matchKindAlternativeEnv env source kind normal alt = some inner)
     (related : inner.ranges.Models concrete) :
@@ -1156,7 +1159,7 @@ theorem ranges_matchKindAlternativesEnv {kind template env source normal alterna
   induction alternatives with
   | nil => contradiction
   | cons head rest ih =>
-    apply ranges_joinConditionEnvs
+    apply ranges_joinConditionEnvs initial
     simp only [List.mem_cons] at member
     rcases member with same | later
     · subst head; exact Or.inl ⟨inner, entry, related⟩

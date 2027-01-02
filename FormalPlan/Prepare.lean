@@ -18,6 +18,7 @@ import FormalCore.Sys.ProcessMonitor
 import FormalPlan.Types
 import FormalPlan.Cas
 import FormalPlan.Catalog
+import FormalPlan.InputSlice
 import FormalPlan.Checks
 import FormalPlan.ResultEval
 import FormalPlan.ExportRun
@@ -407,6 +408,17 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
         let (d, iso) ← collectLogicalPath bDir rel "" mmap? mpaths?
         let (ins', isos', s') := addCollected d iso inputs isoInputs seenLogical
         inputs := ins'; isoInputs := isos'; seenLogical := s'
+  -- 5b. Parts of declared files: the key carries the digest of the part the stage reads, and
+  --     the sandbox holds only that part (`InputSlice`).
+  for (rel, sliceSpec) in spec.slicedInputs do
+    match isoInputs.findIdx? (·.logicalName == rel) with
+    | none =>
+      throw (IO.userError s!"stage '{spec.name}': sliced input '{rel}' is not a declared single-file input")
+    | some i =>
+      let iso := isoInputs[i]!
+      let (sz, sha) ← InputSlice.sliceDigest (System.FilePath.mk iso.sourcePath) sliceSpec
+      inputs := inputs.set! i { logicalName := InputSlice.sliceLogicalName rel, bytes := sz, sha256 := sha }
+      isoInputs := isoInputs.set! i { iso with slice := some sliceSpec }
   -- 6. Tool identities. Task keys carry only semantic closures: the
   -- result-evaluating modules (always), the output-verification modules
   -- (only for stages that run that verification), and each declared Lean
@@ -497,6 +509,24 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       let (d, _) ← rustWorkspaceClosure roots.processor
       pure d
   else pure ""
+  -- The routing files of an executable whose key entry carries only a handler's closure
+  -- (`LeanBinRef.entryModules`): their own bytes, so a change of which handler a subcommand
+  -- reaches, or of how its arguments are passed on, changes the key. A full-closure entry
+  -- already contains them. Synthetic roots without the files skip the entry, as above.
+  let entryDigest? (bin : LeanBinRef) : IO (Option String) := do
+    if bin.entryModules.isEmpty || bin.fullClosureInKey || bin.semanticRootModules.isNone then
+      return none
+    let mut parts : Array Json := #[]
+    for m in bin.entryModules do
+      let rel := moduleToRelPath m
+      let f := roots.formal / rel
+      if !(← f.pathExists) then
+        if isRealFormalRoot then
+          throw (IO.userError s!"entry module file missing under {roots.formal}: {rel}")
+        return none
+      let (sz, sha) ← hashFile f
+      parts := parts.push (Json.mkObj [("path", toJson rel), ("bytes", toJson sz), ("sha256", toJson sha)])
+    return some (canonicalSha256 (Json.arr parts))
   for bin in spec.requiredLeanBins do
     seenLeanBinRefs ← checkLeanBinName seenLeanBinRefs bin
     let (leanDigest, leanFps) ← cachedLeanClosure bin.rootModules spec.extraFormalData
@@ -505,6 +535,11 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       let semDigest ← semanticBinDigest bin leanDigest leanFps
       seenTools := seenTools.insert tName ()
       tools := tools.push { name := tName, sourceDigest := semDigest }
+    let eName := s!"lean-entry:{bin.binaryTemplate}"
+    if !seenTools.contains eName then
+      if let some d ← entryDigest? bin then
+        seenTools := seenTools.insert eName ()
+        tools := tools.push { name := eName, sourceDigest := d }
     requiredTools := requiredTools.push {
       toolName := tName
       sourceDigest := leanDigest
@@ -611,6 +646,18 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
       toolName := tName
       kind := "rust-workspace"
       expectedDigest := rustDigest
+    }
+  -- The whole formal tree, for a stage that reads it from the live tree (`formalTreeInKey`).
+  if spec.formalTreeInKey then
+    let tName := "formal-tree"
+    let d ← Cas.formalTreeDigest roots.formal
+    if !seenTools.contains tName then
+      seenTools := seenTools.insert tName ()
+      tools := tools.push { name := tName, sourceDigest := d }
+    sourceChecks := sourceChecks.push {
+      toolName := tName
+      kind := "formal-tree"
+      expectedDigest := d
     }
   -- Static runtime-read audit for Rust check stages (defense-in-depth alongside isolated worktree execution).
   -- One source check per declared root; a single root keeps the historical check name.
@@ -728,7 +775,7 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     if spec.usesProofConfig then launchCfg ++ [("proofConfig", toJson proofCfg)] else launchCfg
   )
   let key : TaskKey := ({
-    schemaVersion := 3
+    schemaVersion := 4
     stage := spec.name
     itemKey := Json.null
     inputs := inputs
@@ -767,88 +814,91 @@ def materializeStage (roots : RepoRoots) (bundleDir : Option System.FilePath)
     upstreamArtifacts := upstreamArtifacts
   }
 
-/-- Helper: stream canonical header digest + per-input raw byte digests from a JSON file with `"inputs"`. -/
-private def streamHeaderAndRowDigests (path : System.FilePath) (logicalPrefix : String) :
-    IO (InputDigest × Array InputDigest) := do
-  if !(← path.pathExists) then
-    throw (IO.userError s!"required sharded input file missing: {path}")
-  let ref ← IO.mkRef (#[] : Array InputDigest)
-  let hdr ← streamArrayFile path "inputs" fun idx _ raw => do
-    ref.modify (·.push {
-      logicalName := s!"{logicalPrefix}#input[{idx}]"
-      bytes := raw.size
-      sha256 := hashBytes raw
-    })
-  let hdrBytes := (canonical hdr.toJson).toUTF8
-  let hdrDigest : InputDigest := {
-    logicalName := s!"{logicalPrefix}#header"
-    bytes := hdrBytes.size
-    sha256 := hashBytes hdrBytes
-  }
-  return (hdrDigest, ← ref.get)
+/-- The bundle files a `surface-all` shard reads in part, with the header fields the shard
+    replaces before reading (the corpus's whole-corpus `annotations` totals: each input is run
+    with its own totals, `SurfacePart.singleItemAnnotations`). -/
+def surfaceBundleSlices : Array (String × Array String) := #[
+  ("desugar/named-programs-corpus.json", #["annotations"]),
+  ("desugar/named-programs-builtins.json", #[]),
+  ("desugar/named-programs-stdlib.json", #[])
+]
 
 /--
-Shard `surface-all` into `[first, last)` chunks of `shardSize` inputs by streaming
-`desugar/named-programs-{corpus,builtins,stdlib}.json` in constant memory.
-Each shard's `TaskKey` includes the canonical header digest of all three files PLUS
-that shard's per-input raw byte digests—so mutating any header field invalidates all shards
-while mutating 1 program invalidates only 1 shard.
+Shard `surface-all` by input name: input `(group, name)` belongs to shard
+`InputSlice.bucketOf group name shardCount`, so adding, removing, or changing one input changes
+only the key of the shard it belongs to, and the shard of every other input stays the same.
+
+Each shard's key and sandbox carry, instead of the whole files, the part the shard reads:
+- of the three bundle files, the rows of the shard's inputs and the header fields
+  (`SliceSpec.bundleBucket`);
+- of the expectations table, every row whose `(group, input)` falls in the shard, also when
+  there are none (`SliceSpec.expectationBucket`), so adding a row for an input of the shard
+  changes that shard's key.
+Shards with no corpus input are not planned. The whole-file checks (the order, count, and
+headers of the three files; the shape and duplicates of the whole table; that no expectation
+row names an input outside the corpus) run in `named-final`, whose key carries the whole files.
 -/
 def shardSurfaceAll (roots : RepoRoots) (bundleDir : System.FilePath)
-    (spec : StageSpec) (proofCfg : ProofConfig) (shardSize : Nat := 64)
+    (spec : StageSpec) (proofCfg : ProofConfig) (shardCount : Nat := 33)
     (cachedRustDigest? : Option String := none)
     (bundleManifest? : Option BundleManifest := none)
     (limitsCfg? : Option LimitsConfig := none)
     (leanCache? : Option (IO.Ref (Std.HashMap String (String × Array FileFingerprint))) := none) :
     IO (Array PlanTask) := do
-  let corpusPath := bundleDir / "desugar" / "named-programs-corpus.json"
-  let (corpusHdr, corpusRows) ← streamHeaderAndRowDigests corpusPath "desugar/named-programs-corpus.json"
-  if corpusRows.isEmpty then
-    throw (IO.userError s!"surface-all corpus has 0 inputs: {corpusPath}")
-  let builtinsPath := bundleDir / "desugar" / "named-programs-builtins.json"
-  let stdlibPath := bundleDir / "desugar" / "named-programs-stdlib.json"
-  let (builtinsHdr, builtinsRows) ← streamHeaderAndRowDigests builtinsPath "desugar/named-programs-builtins.json"
-  let (stdlibHdr, stdlibRows) ← streamHeaderAndRowDigests stdlibPath "desugar/named-programs-stdlib.json"
-  let shardBuiltins := builtinsRows.size == corpusRows.size
-  let shardStdlib := stdlibRows.size == corpusRows.size
+  let count := max 1 shardCount
   let baseTask ← materializeStage roots (some bundleDir) spec proofCfg cachedRustDigest? bundleManifest? limitsCfg? none {} leanCache?
-  let sidecarInputs := baseTask.taskKey.inputs.filter fun d =>
-    d.logicalName != "desugar/named-programs-corpus.json" &&
-    !(shardBuiltins && d.logicalName == "desugar/named-programs-builtins.json") &&
-    !(shardStdlib && d.logicalName == "desugar/named-programs-stdlib.json")
-  let mut headerInputs : Array InputDigest := #[corpusHdr]
-  if shardBuiltins then headerInputs := headerInputs.push builtinsHdr
-  if shardStdlib then headerInputs := headerInputs.push stdlibHdr
-  let step := max 1 shardSize
+  let expRel := Catalog.expectationsPath
+  let some expIso := baseTask.isolatedInputs.find? (·.logicalName == expRel)
+    | throw (IO.userError s!"surface-all: '{expRel}' is not a declared input")
+  let expRows ← match ← readFileStrict (System.FilePath.mk expIso.sourcePath) with
+    | .arr xs => pure xs
+    | _ => throw (IO.userError s!"surface-all: {expRel} must be a JSON array")
+  -- Per bundle file: (logical name, blank fields, per-bucket (bytes, sha, rows)).
+  let mut bundleDigests : Array (String × Array String × Array (Nat × String × Nat)) := #[]
+  for (rel, blank) in surfaceBundleSlices do
+    let some iso := baseTask.isolatedInputs.find? (·.logicalName == rel)
+      | throw (IO.userError s!"surface-all: '{rel}' is not a declared input")
+    let ds ← InputSlice.bundleBucketDigests (System.FilePath.mk iso.sourcePath) count blank
+    bundleDigests := bundleDigests.push (rel, blank, ds)
+  let corpusBuckets := (bundleDigests[0]!).2.2
+  if corpusBuckets.all (·.2.2 == 0) then
+    throw (IO.userError s!"surface-all corpus has 0 inputs: {bundleDir / "desugar" / "named-programs-corpus.json"}")
+  let slicedNames : Array String := #[expRel] ++ surfaceBundleSlices.map (·.1)
+  let otherInputs := baseTask.taskKey.inputs.filter fun d => !slicedNames.contains d.logicalName
   let mut tasks : Array PlanTask := #[]
-  let mut shardIdx : Nat := 0
-  let mut first : Nat := 0
-  while first < corpusRows.size do
-    let last := min corpusRows.size (first + step)
-    let mut shardRows := corpusRows.extract first last
-    if shardBuiltins then shardRows := shardRows ++ builtinsRows.extract first last
-    if shardStdlib then shardRows := shardRows ++ stdlibRows.extract first last
-    let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
+  for b in [:count] do
+    if corpusBuckets[b]!.2.2 == 0 then continue
+    let expSpec := InputSlice.SliceSpec.expectationBucket b count
+    let expBytes ← IO.ofExcept ((InputSlice.renderFromDocument (Json.arr expRows) expSpec).mapError IO.userError)
+    let mut sliceInputs : Array InputDigest := #[{
+      logicalName := InputSlice.sliceLogicalName expRel, bytes := expBytes.size, sha256 := hashBytes expBytes }]
+    let mut specs : Array (String × InputSlice.SliceSpec) := #[(expRel, expSpec)]
+    for (rel, blank, ds) in bundleDigests do
+      let (sz, sha, _) := ds[b]!
+      sliceInputs := sliceInputs.push { logicalName := InputSlice.sliceLogicalName rel, bytes := sz, sha256 := sha }
+      specs := specs.push (rel, .bundleBucket b count blank)
+    let isos := baseTask.isolatedInputs.map fun iso =>
+      match specs.find? (·.1 == iso.logicalName) with
+      | some (_, s) => { iso with slice := some s }
+      | none => iso
+    let itemKey := Json.mkObj [("shard", toJson b), ("shards", toJson count)]
     let key : TaskKey := ({
-      schemaVersion := 3
+      schemaVersion := 4
       stage := spec.name
       itemKey := itemKey
-      inputs := sidecarInputs ++ headerInputs ++ shardRows
+      inputs := otherInputs ++ sliceInputs
       tools := baseTask.taskKey.tools
       config := baseTask.taskKey.config
     } : TaskKey).normalize
-    let shardId := s!"{spec.name}-{String.ofList (List.replicate (4 - (toString shardIdx).length) '0')}{shardIdx}"
-    let shardArgs := baseTask.args ++ #["--first", toString first, "--last", toString last]
+    let shardId := s!"{spec.name}-{String.ofList (List.replicate (4 - (toString b).length) '0')}{b}"
     tasks := tasks.push {
       baseTask with
       id := shardId
       itemKey := itemKey
       taskKey := key
       taskDigest := key.digest
-      args := shardArgs
+      isolatedInputs := isos
     }
-    shardIdx := shardIdx + 1
-    first := last
   return tasks
 
 /-- Shard a local per-input program stage (`desugar`, `builtins`, `coverage-program`) into
@@ -873,7 +923,7 @@ def shardLocalProgramStage (roots : RepoRoots) (bundleDir : System.FilePath) (sp
     let last := min totalInputs (first + step)
     let itemKey := Json.mkObj [("first", toJson first), ("last", toJson last)]
     let key : TaskKey := ({
-      schemaVersion := 3
+      schemaVersion := 4
       stage := spec.name
       itemKey := itemKey
       inputs := baseTask.taskKey.inputs
@@ -1013,7 +1063,7 @@ def verifyBundleManifest (bundleDir : System.FilePath) (expectedProcessorSourceD
 /-- Build an `ExecutionPlan` for `profile` ("fast", "local", or "full") and preview CAS cache hits. -/
 def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.FilePath)
     (storeDir : System.FilePath) (proofCfg : ProofConfig := {})
-    (expectedDiffFile : Option System.FilePath := none) (surfaceShardSize : Nat := 64) :
+    (expectedDiffFile : Option System.FilePath := none) (surfaceShardCount : Nat := 33) :
     IO (ExecutionPlan × Nat) := do
   if profile != "fast" && profile != "local" && profile != "full" then
     throw (IO.userError s!"unknown profile '{profile}' (expected 'fast', 'local', or 'full')")
@@ -1053,7 +1103,7 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
   for spec in specs do
     let generated ← if spec.name == "surface-all" then
       match absBundle? with
-      | some bDir => shardSurfaceAll roots bDir spec proofCfg surfaceShardSize procDigest? bundleManifest? (some limitsCfg) (some leanCache)
+      | some bDir => shardSurfaceAll roots bDir spec proofCfg surfaceShardCount procDigest? bundleManifest? (some limitsCfg) (some leanCache)
       | none => throw (IO.userError "surface-all requires --bundle")
     else if spec.category == "local-compare" then
       match absBundle? with
@@ -1079,14 +1129,13 @@ def buildPlan (roots : RepoRoots) (profile : String) (bundleDir : Option System.
         throw (IO.userError s!"expected-diff file not found: {absP}")
     | none => pure none
   let plan : ExecutionPlan := {
-    schemaVersion := 6
     profile := profile
     bundleDir := (absBundle?.map (·.toString)).getD ""
     storeDir := absStore.toString
     processorSourceDigest := procDigest?
     bundleManifestDigest := bundleManifestDigest?
     proofConfig := toJson proofCfg
-    surfaceShardSize := surfaceShardSize
+    surfaceShardCount := surfaceShardCount
     tasks := tasks
     provenance := prov
     expectedDiffSha256 := expSha

@@ -142,7 +142,7 @@ private def builtinMaterialDoc (p : Pred) : Json :=
 /-- 区間の交換の文書。`Interval/ExchangeExamples.lean` の例と同じ形で、定義の型と、型の表の根（鍵 0）の型に
 同じ述語を置く。 -/
 private def intervalSample : String := r#"{
-  "kind":"interval-corpus", "version":3, "surfaceVersion":20,
+  "kind":"interval-corpus", "version":4, "surfaceVersion":20,
   "traversalVersion":1, "profile":"base",
   "inputs":[{
     "name":"division", "fuel":"100",
@@ -177,7 +177,7 @@ private def intervalSample : String := r#"{
         "warnings":[{"key":["Main.divide","2"],
           "operation":{"binary":"intDiv","type":{"base":{"name":"Integer"}}},
           "cause":"zeroDivisor"}],
-        "coverage":"complete",
+        "coverage":"complete", "returnUnknown":false,
         "after":{"body":{"operations":"0","temporary":"0","saved":"0","peak":"0"},
                  "whole":{"operations":"0","saved":"0","peak":"0"}}
       }

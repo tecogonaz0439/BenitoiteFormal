@@ -41,14 +41,27 @@ def fixedEnv (processorRoot formalRoot tmpDir cargoTargetDir : String) :
   ("CARGO_NET_OFFLINE", some "true")
 ]
 
+/-- The variables of the user's login session that `systemd-run --user`
+    needs to reach the user's service manager. A stage that itself runs
+    the tool's memory-limited path on Linux (the `policy-selftest` stage
+    runs `formalPlan self-test`, whose suites start tasks with a memory
+    limit) starts `systemd-run --user` from the stage environment, which
+    fails without them (`FormalCore.Sys.ProcessMonitor.runManaged`). They
+    are inherited like the other names of `inheritedEnvNames`: they pass
+    only when the parent has them, so a parent without a session (macOS,
+    or a Linux shell outside a login session) composes the same
+    environment as before, and their values stay out of every key. -/
+def sessionEnvNames : List String := ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]
+
 /-- Variables a stage process receives from the parent's environment when
     the parent has them (by name only; the values are the machine's own and
     stay out of every key). `CARGO_HOME`, `RUSTUP_HOME`, and `ELAN_HOME`
-    fall back to the parent's `HOME` (`toolHomes`); nothing else of the
+    fall back to the parent's `HOME` (`toolHomes`); the user session's
+    variables (`sessionEnvNames`) come last; nothing else of the
     parent's environment reaches a stage (no `RUSTFLAGS`,
     `CARGO_ENCODED_RUSTFLAGS`, `RUST_TEST_THREADS`, or further `BENITOITE_*`). -/
 def inheritedEnvNames : List String :=
-  ["PATH", "CARGO_HOME", "RUSTUP_HOME", "ELAN_HOME", "SDKROOT", "DEVELOPER_DIR"]
+  ["PATH", "CARGO_HOME", "RUSTUP_HOME", "ELAN_HOME", "SDKROOT", "DEVELOPER_DIR"] ++ sessionEnvNames
 
 /-- The parent variables `stageEnv` reads: the inherited names and `HOME`
     (only to locate the toolchain homes). -/

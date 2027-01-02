@@ -35,8 +35,9 @@ private def parent : Context := {
   warningsRev := [oldWarning]
   identitiesRev := [(⟨"Example.parent", 2⟩, .unit)]
   independentRev := [⟨.expr .unit, ⟨"Example.previous", 3⟩, none,
-    .error (.budget (.exceeded ⟨.body, .operations⟩)), [], false⟩]
-  unsupported := true }
+    .error (.budget (.exceeded ⟨.body, .operations⟩)), [], false, false⟩]
+  unsupported := true
+  returnUnknown := true }
 
 #guard
     let work := do
@@ -46,7 +47,7 @@ private def parent : Context := {
     let result := output.1
     let final := output.2
     result.isOk = true ∧ parentWarnings final = [("Example.parent", 2, .overflow)] ∧ final.unsupported = true ∧
-    entries final = [(10, [(10, .zeroDivisor)]), (7, [(7, .zeroDivisor)]), (3, [])] ∧
+    final.returnUnknown = true ∧ entries final = [(10, [(10, .zeroDivisor)]), (7, [(7, .zeroDivisor)]), (3, [])] ∧
     final.next.surfacePreorder = 13 ∧
     final.identitiesRev.map (fun pair => pair.1.surfacePreorder) = [12, 11, 10, 9, 8, 7, 2] ∧
     final.budget.body.operations = 15 ∧ final.budget.whole.operations = 18 ∧
@@ -111,7 +112,7 @@ private def parent : Context := {
     !final.unsupported &&
       (match final.independentRev with
        | [unknown, complete] => decide (unknown.unsupported = true ∧ complete.unsupported = false ∧
-           unknown.returned.rangeKind .integer64 = top ∧
+           unknown.returnUnknown = false ∧ unknown.returned.rangeKind .integer64 = normalize 1 1 ∧
            complete.returned.rangeKind .integer64 = normalize 1 1 ∧
            complete.key.surfacePreorder = 7 ∧ unknown.key.surfacePreorder = 9)
        | _ => false)

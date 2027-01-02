@@ -80,8 +80,9 @@ theorem within_bind_empty {work : Analysis α} {next : α → Analysis β} {sour
     (hn : ∀ value, Within (next value) [] extra) : Within (work >>= next) sources extra := by
   simpa only [List.append_nil] using within_bind walk h hn
 
-theorem within_unsupported (extra : IntervalWarning → Prop) : Within unsupported [] extra := by
-  exact (show Silent unsupported from by intro limits ctx; rfl).within [] walk_unsupported extra
+theorem within_unsupported {leaf : Bool} (extra : IntervalWarning → Prop) :
+    Within (unsupportedWith leaf) [] extra := by
+  exact (show Silent (unsupportedWith leaf) from by intro limits ctx; rfl).within [] walk_unsupported extra
 
 /-- 幅付きの葉は番号・警告・独立入力を追加しない。 -/
 theorem within_widthLiteral (kind : IntKind) (value : Int) (extra : IntervalWarning → Prop) :
@@ -155,8 +156,9 @@ theorem within_branch (env source tested truth run skip sources extra)
 /-- 独立した子の候補を親へ戻さないため、親の範囲に警告を追加しない。 -/
 theorem within_unknown (fuel : Nat) (env : AbstractEnv) (source : Expr) (slots : List (Bool × Expr))
     (extra : IntervalWarning → Prop) :
-    Within (unknownChildren (expr fuel) (block fuel) fuel env source >>= fun _ => unsupported) slots extra := by
-  have silent : Silent unsupported := by intro limits ctx; rfl
+    Within (unknownChildren (expr fuel) (block fuel) fuel env source >>= fun _ =>
+      unsupportedWith (childlessValue source)) slots extra := by
+  have silent : Silent (unsupportedWith (childlessValue source)) := by intro limits ctx; rfl
   exact (silent_bind (unknownChildren_silent (expr fuel) (block fuel) fuel env source) (fun _ => silent)).within slots
     (walk_bind (unknownChildren_walk (expr fuel) (block fuel) (analysis_walk fuel).1
       (analysis_walk fuel).2.2.1 fuel env source) (fun _ => walk_unsupported)) extra

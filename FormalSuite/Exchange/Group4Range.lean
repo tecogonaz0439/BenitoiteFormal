@@ -548,7 +548,7 @@ def runBudgetWholeInner (roots : RepoRoots) (wholeBudgetDir expectationsPath out
   -- stage (whose TaskKey binds those documents), keeping this stage strictly within its sandbox inputs.
   let _ := roots
   let allExps ← loadExpectations expectationsPath none
-  let expectedRows ← IO.ofExcept (filterExpectationsForRowKeys allExps #[budgetWholeRowKey])
+  let expectedRows ← IO.ofExcept (filterExpectationsForInputs allExps #[("golden", "budget-whole-inner")])
   let srcDir := wholeBudgetDir / "source"
   let atEntryDir := wholeBudgetDir / "at-entry"
   -- 1. Verify source-artifacts.json (exact 5 files, bytes, SHA-256)
