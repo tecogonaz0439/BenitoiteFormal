@@ -17,7 +17,7 @@ mutual
   theorem ObsTyped.subst {store Q C Γ Φ t a} (h : ObsTyped P B C Γ Φ t a) (hA : Builtins.ValueAssumptions P B)
       {Δ Ξ σ ws} (ht : TypedImages P B store Q C Γ Δ Ξ σ) (hws : VClaims.Justified P B C Δ Ξ ws)
       (hfw : ∀ p ∈ Γ.facts ++ Φ,
-        Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+        Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
       ObsSubst P B C Δ Ξ σ t a := by
     match h with
     | .O_Var (i := i) (a := a) hi ho =>
@@ -98,7 +98,7 @@ mutual
   theorem ObsSlots.subst {store Q C Γ Φ ss as} (h : ObsSlots P B C Γ Φ ss as) (hA : Builtins.ValueAssumptions P B)
       {Δ Ξ σ ws} (ht : TypedImages P B store Q C Γ Δ Ξ σ) (hws : VClaims.Justified P B C Δ Ξ ws)
       (hfw : ∀ p ∈ Γ.facts ++ Φ,
-        Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+        Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
       ObsSlots P B C Δ Ξ (bindSlots (valEnv σ).values ss) (as.map (substTyValues σ)) := by
     match h with
     | .nil => exact .nil
@@ -120,7 +120,7 @@ mutual
   theorem ObsEach.subst {store Q C Γ Φ ss a} (h : ObsEach P B C Γ Φ ss a) (hA : Builtins.ValueAssumptions P B)
       {Δ Ξ σ ws} (ht : TypedImages P B store Q C Γ Δ Ξ σ) (hws : VClaims.Justified P B C Δ Ξ ws)
       (hfw : ∀ p ∈ Γ.facts ++ Φ,
-        Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+        Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
       ObsEach P B C Δ Ξ (bindSlots (valEnv σ).values ss) (substTyValues σ a) := by
     match h with
     | .nil => exact .nil
@@ -141,12 +141,12 @@ mutual
 end
 
 /-- 部分型の導出と主張の列を、値の代入の行き先へ移す。行き先の列は `VClaims.substV` の列である。 -/
-theorem Ty.LeQ.valueSubst {store Q C Γ Φ Δ Ξ σ a b} {vs : List VClaim} (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b)
+theorem Ty.LeQ.valueSubst {store Q C Γ Φ Δ Ξ σ a b} {vs : List VClaim} (hl : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b)
     (hA : Builtins.ValueAssumptions P B) (ht : TypedImages P B store Q C Γ Δ Ξ σ)
     (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs) :
     ∃ vs', (∀ x ∈ vs', ObsTyped P B C Δ Ξ x.t x.d) ∧ VClaims.SubOk P Δ Ξ vs' ∧
-      Ty.LeQ P [] (Ctx.scope P Δ vs') Δ Ξ (substTyValues σ a) (substTyValues σ b) := by
+      Ty.LeQ P P.logic (Ctx.scope P Δ vs') Δ Ξ (substTyValues σ a) (substTyValues σ b) := by
   obtain ⟨ws, hws, hfw⟩ := ht.facts_scoped hf
   obtain ⟨j, s, le⟩ := VClaims.substV_ok ht hws hfw (fun x hx => (hvs x hx).subst hA ht hws hfw) hsub
   have hl' := hl.rawBindWith (valEnv σ) ht.core (VClaims.substV_facts (vs := vs) hfw) le
@@ -159,7 +159,7 @@ theorem HasTypeVQ.refine_valueSubst {store Q C Γ Φ Δ Ξ σ v a t p sort} {vs 
     (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p))
     (hobs : ∀ {u s}, v.toTerm? = some u → u.HasSort Γ s → v'.toTerm? = some (termBind (valEnv σ).values u))
     (hi : a.HasSort sort) (hterm : v.toTerm? = some t) (hs : Pred.Sorted Γ (some a) p)
-    (he : Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t))
+    (he : Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t))
     (hda : Ty.Declared P C Γ a) (hdp : Pred.Declared P C Γ (some a) p)
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs) :
     HasTypeVQ P B store Q C Δ Ξ v' (substTyValues σ (.refined a p)) := by

@@ -176,7 +176,7 @@ theorem StateTyR.operation_primitive {P B σ Eb A q b s ts es rs ws k μ k1 cs k
       (instantiatedTel (signatureTel s.names (s.params.map (Ty.instTarget (List.replicate s.rkinds.length S))) s.ret Eff.empty) ts []) := by
     simpa only [instantiatedTel,Tel.instR,Tel.substRAt,Tel.mapRanges,PrimSig.tel,Tel.bind,
       Tel.norm_rawBind] using hrel'
-  obtain ⟨ft,htargs⟩ := HandlerGeneral.tel_target_arguments hPB.variance hrel'' htann hargs
+  obtain ⟨ft,htargs⟩ := HandlerGeneral.tel_target_arguments hPB.variance hP.logic hrel'' htann hargs
   have hbody' := S02Internal.substC (C0 := s.tparams) (C1 := [])
     ⟨hP,hPB,hB,hs.wf.hide⟩ inp (Or.inl rfl) (by
       intro i hi

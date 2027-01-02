@@ -72,7 +72,7 @@ mutual
     | .O_Sub (vs := vs) hv hl hw hs hd hvs hdc =>
       have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.transport hf)
         (B := Ctx.scope P Δ (vs.map (VClaim.shiftV k c))) (Ctx.scope_shift_le hm vs)
-      change Ty.LeQ P [] _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
+      change Ty.LeQ P P.logic _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
       rw [renameTy_shiftIndex] at hl'
       refine .O_Sub (vs := vs.map (VClaim.shiftV k c)) (ObsTyped.shift_values hv hA hm hf) hl'
         (hm.wf hw) (hm.sorted hs) (hm.declared hd) ?_ (hdc.shiftV hm (hm.transport hf))
@@ -138,11 +138,11 @@ theorem VClaims.obs_shift_values {P B C Γ Φ k c Δ Ξ} {vs : List VClaim}
 /-- 主張の列を範囲に持つ部分型を、値の番号のずらしの下へ移す（列もずらす）。 -/
 theorem Ty.LeQ.shiftScoped {P k c Γ Δ Φ Ξ a b} {vs : List VClaim} (hm : ShiftMap k c Γ Δ)
     (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) (p.shiftV k c))
-    (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b) :
-    Ty.LeQ P [] (Ctx.scope P Δ (vs.map (VClaim.shiftV k c))) Δ Ξ (a.shiftV k c) (b.shiftV k c) := by
+    (hl : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b) :
+    Ty.LeQ P P.logic (Ctx.scope P Δ (vs.map (VClaim.shiftV k c))) Δ Ξ (a.shiftV k c) (b.shiftV k c) := by
   have hl' := hl.rawBind (renEnv (shiftIndex k c)) (hm.transport hf)
     (B := Ctx.scope P Δ (vs.map (VClaim.shiftV k c))) (Ctx.scope_shift_le hm vs)
-  change Ty.LeQ P [] _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
+  change Ty.LeQ P P.logic _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
   rwa [renameTy_shiftIndex] at hl'
 
 end Benitoite.Release.Refinement

@@ -481,7 +481,7 @@ structure StandardModel.Includes (externals : List (ExternalKey × ExternalDecl)
 合成表の行の証明を述べる。 -/
 def StandardModel.ComposedRowsStatement (L : StandardModel.NameLists)
     (externals : List (ExternalKey × ExternalDecl)) : Prop :=
-  L.WF → ∀ P (T : StandardModel.DataTable P) B, StandardModel.Includes externals P →
+  L.WF → ∀ P (T : StandardModel.DataTable P) B, StandardModel.Includes externals P → P.logic = [] →
     Builtins.ComposedAgree L T.base B → Builtins.RowConditions (· ∈ L.composed) P B
 
 /-- 合成表の資源の種類の解放の存在。合成表の解放の応答を含む任意の表へ移す。 -/
@@ -501,8 +501,8 @@ def StandardModel.TableConditionsStatement (L : StandardModel.NameLists)
 /-- 完成した表の信頼条件と対象の条件。 -/
 def StandardModel.CompletionCoreStatement (L : StandardModel.NameLists)
     (externals : List (ExternalKey × ExternalDecl)) : Prop :=
-  L.WF → ∀ P (T : StandardModel.DataTable P) A, StandardModel.Includes externals P → StandardModel.Completion L T A →
-    Builtins.CoreAssumptions P (StandardModel.complete L T A) ∧
+  L.WF → ∀ P (T : StandardModel.DataTable P) A, StandardModel.Includes externals P → P.logic = [] →
+    StandardModel.Completion L T A → Builtins.CoreAssumptions P (StandardModel.complete L T A) ∧
       Builtins.TargetAgreement P (StandardModel.complete L T A)
 
 /-! ## 合成済みの側を上書きしないこと -/
@@ -604,12 +604,12 @@ theorem StandardModel.completion_core_of (L : StandardModel.NameLists) (external
     (release : StandardModel.ComposedReleaseStatement L externals)
     (table : StandardModel.TableConditionsStatement L externals) :
     StandardModel.CompletionCoreStatement L externals := by
-  intro hL P T A hI hc
+  intro hL P T A hI hlogic hc
   exact Builtins.core_of_parts (N := (· ∈ L.composed)) (M := (· ∈ L.assumed))
     (R := fun o => StandardModel.baseBuiltins.isResource o = true) (S := (· ∈ L.resources))
     (fun _ _ h => StandardModel.complete_sig_cover L T A h)
     (fun _ h => StandardModel.complete_resource_cover L T A h)
-    (rows hL P T _ hI (StandardModel.complete_agree L T A)) hc.rows
+    (rows hL P T _ hI hlogic (StandardModel.complete_agree L T A)) hc.rows
     (release hL P T _ hI (StandardModel.complete_agree L T A)
       (fun _ _ h => StandardModel.complete_release_composed L hL T A h)) hc.release
     (table hL P T A hI hc)

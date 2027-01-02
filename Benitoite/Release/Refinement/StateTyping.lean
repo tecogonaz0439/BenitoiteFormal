@@ -115,7 +115,7 @@ inductive ContTy (P : Program) (B : Builtins) (σ : PathEnv) (Ψ : StoreTy) :
       GuardBodyTy P B Ψ R body input a e1 → Eff.Sub e1 ε → MatchPrefix v arms next →
       ContTy P B σ Ψ R ε k a b Eb Re → Frame.Adequate σ (.guardF v cap arms next body) →
       ContTy P B σ Ψ none Eff.empty (.guardF v cap arms next body :: k) input b Eb Re
-  | K_Sub {R ε k a a' b Eb Re vs} : ContTy P B σ Ψ R ε k a' b Eb Re → Ty.LeQ P [] (Ctx.scope P [] vs) [] [] a a' →
+  | K_Sub {R ε k a a' b Eb Re vs} : ContTy P B σ Ψ R ε k a' b Eb Re → Ty.LeQ P P.logic (Ctx.scope P [] vs) [] [] a a' →
       (∀ x ∈ vs, ObsTyped P B [] [] [] x.t x.d) → VClaims.SubOk P [] [] vs →
       ContTy P B σ Ψ R ε k a b Eb Re
 

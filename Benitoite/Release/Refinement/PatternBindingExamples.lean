@@ -44,7 +44,7 @@ theorem head_rest_two {P B Ψ a v₀ v₁} (valid : P.VarianceValid)
   exact ⟨pattern_bindings_typed valid hp hv hm,hm,rfl⟩
 
 theorem month_variable_coverage {P : Program} {B : Builtins} {Ψ : StoreTy}
-    (valid : P.VarianceValid)
+    (valid : P.VarianceValid) (hlogic : P.logic = [])
     (hA : Builtins.SubstitutionAssumptions P B) (hstore : Ψ.WF) :
     ∃ p ∈ [monthPattern], (matchVal p TypedMeaningExamples.five).isSome := by
   have ha := PatternBindings.observable_annotation (TypedMeaningExamples.month_typed P B Ψ)
@@ -53,7 +53,7 @@ theorem month_variable_coverage {P : Program} {B : Builtins} {Ψ : StoreTy}
     (TypedMeaningExamples.month_typed P B Ψ) (by trivial)
   have hv : HasTypeVQ P B Ψ Qempty [] (Ctx.extend [] monthType) [] (.var 0) monthType :=
     .V_Var rfl (by trivial)
-  exact hc.typed_variable_coverage valid (by trivial) hv hA hstore (month_exhaustive P)
+  exact hc.typed_variable_coverage valid hlogic (by trivial) hv hA hstore (month_exhaustive P)
 
 end
 end Benitoite.Release.Refinement

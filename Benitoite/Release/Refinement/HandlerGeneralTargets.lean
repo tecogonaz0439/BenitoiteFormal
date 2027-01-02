@@ -184,11 +184,11 @@ theorem StateTyE.operation_failure {P B σ Eb q T E0 v k μ k1 E body k2 l hcap}
   obtain ⟨A, h⟩ := h.exists_result
   exact StateTyR.toE (StateTyR.operation_failure hP hPB hB h hv hsp hf)
 private theorem widen_opaque_value {P B Ψ v o inner outer}
-    (valid : P.VarianceValid)
+    (valid : P.VarianceValid) (hlogic : P.logic = [])
     (h : HasTypeVQ P B Ψ Qempty [] [] [] v (.opaque o (.fixed inner)))
     (hcov : outer.Covers inner) (hwo : outer.WF ∧ outer.Canonical) :
     HasTypeVQ P B Ψ Qempty [] [] [] v (.opaque o (.fixed outer)) := by
-  obtain ⟨hshape,_⟩ := typed_value_meaning_closed valid h
+  obtain ⟨hshape,_⟩ := typed_value_meaning_closed valid hlogic h
   change ValueShapeMeaning P (fun _ => none) (.opaque o (.fixed inner)) v at hshape
   generalize he : Ty.opaque o (.fixed inner) = a at hshape
   cases hshape with
@@ -237,11 +237,11 @@ private theorem target_bind {a b : Ty} (h : TargetWiden a b) (θ : SubstEnv) (hr
   | «opaque» hc hw => simpa only [Ty.bind,Ty.rawBind,Ty.norm,hr,RangeIx.inst_nil] using TargetWiden.opaque hc hw
   | «scoped» hc hw => simpa only [Ty.bind,Ty.rawBind,Ty.norm,hr,RangeIx.inst_nil] using TargetWiden.scoped hc hw
 
-private theorem target_value {P B Ψ v a b} (valid : P.VarianceValid) (h : TargetWiden a b)
+private theorem target_value {P B Ψ v a b} (valid : P.VarianceValid) (hlogic : P.logic = []) (h : TargetWiden a b)
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v a) : HasTypeVQ P B Ψ Qempty [] [] [] v b := by
   cases h with
   | same => exact hv
-  | «opaque» hc hw => exact widen_opaque_value valid hv hc hw
+  | «opaque» hc hw => exact widen_opaque_value valid hlogic hv hc hw
   | «scoped» hc hw => exact .V_Sub₀ hv (.scoped hc) hw trivial trivial
 
 noncomputable def HandlerGeneral.TelTargetWiden (t u : Tel) : Prop := match t,u with
@@ -266,7 +266,7 @@ theorem HandlerGeneral.tel_target_bind {t u : Tel} (h : HandlerGeneral.TelTarget
 termination_by structural t
 
 theorem HandlerGeneral.tel_target_arguments {P B Ψ vs t u a e}
-    (valid : P.VarianceValid) (h : HandlerGeneral.TelTargetWiden t u)
+    (valid : P.VarianceValid) (hlogic : P.logic = []) (h : HandlerGeneral.TelTargetWiden t u)
     (ha : Ty.Annotation P [] [] (.dependentFn u))
     (hv : HasTypeTelArgsQ P B Ψ Qempty [] [] [] vs t a e) :
     ∃ f, HasTypeTelArgsQ P B Ψ Qempty [] [] [] vs u a f := by
@@ -281,13 +281,13 @@ theorem HandlerGeneral.tel_target_arguments {P B Ψ vs t u a e}
     | param m y more =>
       obtain ⟨rfl,hxy,hr⟩ := h
       have hy : Ty.Annotation P [] [] y := ⟨ha.wf.1,ha.sorted.1,ha.declared.1⟩
-      have hv' := target_value valid hxy hv
+      have hv' := target_value valid hlogic hxy hv
       have hmore : Ty.Annotation P [] (Ctx.extend [] y) (.dependentFn more) :=
         ⟨by simpa only [Ty.WF,Ctx.extend,List.length_cons,List.length_nil,List.length_map] using ha.wf.2,
           ha.sorted.2,ha.declared.2⟩
       have hmore' := (SubstOk.openValue (R := none) hv' hy (by simp [Ctx.WF])).telAnnotation hmore
       rw [valEnv_openValue] at hmore'
-      obtain ⟨f,hf⟩ := HandlerGeneral.tel_target_arguments valid
+      obtain ⟨f,hf⟩ := HandlerGeneral.tel_target_arguments valid hlogic
         (HandlerGeneral.tel_target_bind hr (Tel.argumentsEnv v) rfl) hmore' ht
       exact ⟨f,.param hy hv' hf⟩
 termination_by structural vs

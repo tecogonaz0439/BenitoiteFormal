@@ -86,7 +86,7 @@ theorem case_C_Sub :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {Δ : LocalCtx} {R : Option Ty}
   {m : Comp} {a b : Ty} {ε ε' : Eff} {vs : List VClaim},
   HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
-    Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b →
+    Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b →
       Eff.Covers Γ Φ ε' ε →
         Ty.WF 0 (List.length C) (List.length Γ) b →
           Ty.Sorted Γ b → Ty.Declared P C Γ b →
@@ -167,7 +167,7 @@ theorem case_Capture_mk :
             (∀ (ov : Option Val), ov ∈ cap.values → ∀ (v : Val), ov = some v → v.Ground) →
               (∀ (i : Nat) (a : Ty),
                   Γ[i]? = some (some a) → ImageOk P B Ψ Benitoite.Release.Qempty [] [] [] R cap.env i a) →
-                (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails [] (Ctx.scope P [] vs).closedPart [] []
+                (∀ (p : Pred), p ∈ Γ.facts ++ Φ → Entails P.logic (Ctx.scope P [] vs).closedPart [] []
                     (predBind (valEnv cap.env).values p)) →
                   (∀ x ∈ vs, ObsTyped P B [] [] [] x.t x.d) → VClaims.SubOk P [] [] vs →
                     (∀ (i : Nat) (a : Ty), Γ[i]? = some (some a) → True) → CaptureOk P B Ψ R Γ Φ cap := by

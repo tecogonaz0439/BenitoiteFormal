@@ -9,7 +9,7 @@ import Benitoite.Release.Refinement.StandardModelApplication
 namespace Benitoite.Release.Refinement.Surface
 noncomputable section
 
-/-- 性質1の三検査から、追加宣言の十一の義務を同じ組込みの表で取り出す。 -/
+/-- 性質1の三検査から、追加宣言の十二の義務を同じ組込みの表で取り出す。 -/
 theorem desugar_additions {p : Program} {B : Builtins} {op : OpPrim}
     (base : Refinement.Program) (hwf : p.WellFormed) (hwt : p.WellTyped B op)
     (hA : Builtins.ValueAssumptions (desugarProgram op p) B) :

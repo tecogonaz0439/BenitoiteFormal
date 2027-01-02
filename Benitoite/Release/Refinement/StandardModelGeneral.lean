@@ -404,6 +404,8 @@ class RowEnv (P : Program) (B : Builtins) extends RowLookup B where
   mapSet : StandardCollections.MapSetDeclarations P
   keys : StandardKeyTyping.Table P B
   valid : P.VarianceValid
+  /-- 篩の論理の定義の表は空である。 -/
+  logic : P.logic = []
   /-- 鍵を読む行の δ は、宣言表の構成子の並びで作った δ である。 -/
   keyDelta : ∀ row : Primitive, B.delta row.name =
     row.deltaWith ((keys.declarations.flatMap StandardKeyTyping.DataDecl.entries).map Prod.fst) row.name
@@ -417,6 +419,7 @@ instance RowEnv.base (externals : List (ExternalKey × ExternalDecl)) :
   mapSet := map_set_declarations externals
   keys := table externals
   valid := variance_valid externals
+  logic := rfl
   keyDelta row := by
     funext ts es rs ws
     show (primitive row.name).bind (fun r => r.provider.delta row.name ts es rs ws) = _

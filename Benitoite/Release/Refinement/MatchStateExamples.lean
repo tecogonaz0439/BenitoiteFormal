@@ -168,7 +168,7 @@ theorem reject_guard_unknown_elimination (P : Program) (B : Builtins) (Ψ : Stor
   · intro v hv
     exact ⟨.wild,by simp [unguardedPats,wild],by simp [matchVal]⟩
 
-theorem reject_false_fact_to_tail {P B Ψ} (valid : P.VarianceValid) :
+theorem reject_false_fact_to_tail {P B Ψ} (valid : P.VarianceValid) (hlogic : P.logic = []) :
     HasTypeCQ P B Ψ Qempty [] [] [] none (.ret (.const (.boolean false)))
       (.refined (.base .boolean) .truth) Eff.empty [] ∧
     HasTypeCQ P B Ψ Qempty [] [] [.falsity] none (.ret TypedMeaningExamples.thirteen) monthType Eff.empty [] ∧
@@ -192,7 +192,7 @@ theorem reject_false_fact_to_tail {P B Ψ} (valid : P.VarianceValid) :
       have hd : δ = [] := List.eq_nil_of_length_eq_zero hp.2.1
       subst δ
       have hv := hb.ret_value rfl
-      apply TypedMeaningExamples.reject_top valid
+      apply TypedMeaningExamples.reject_top valid hlogic
       simpa only [Refinement.bindParams,liftMany_eq,pathFacts,fieldFacts,List.length_nil,List.reverse_nil,List.map_nil,List.nil_append,Ty.shiftV_zero] using hv
 
 example {P B σ} (hP : P.WellFormed) (hPB : P.WellTyped B) (hB : B.CoreAssumptions P) :

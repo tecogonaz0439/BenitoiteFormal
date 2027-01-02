@@ -242,7 +242,7 @@ theorem StateTyE.match_progress {P B σ Eb v cap arms next k μ}
   obtain ⟨Ψ,R,Γ,Φ,Rs,root,obs,arms0,input,result,effects,L,ρ,hs,hc,hroot,_,harms,hex,_,
     harmsEq,hv,_⟩ := h.match_inputs hB.values
   have hvt := close_value_typed (hranges := hstateRanges.2.1) hP hPB hB hs.wf hs.sorted hs.declared hc hroot
-  obtain ⟨p,hp,hpm⟩ := Capture.typed_coverage hPB.variance hvt hex
+  obtain ⟨p,hp,hpm⟩ := Capture.typed_coverage hPB.variance hP.logic hvt hex
   rw [←hv] at hpm
   obtain ⟨j,alts,body0,ws,hj,hf⟩ := unguarded_select (arms_alts harms) hp hpm
   obtain ⟨body1,hj'⟩ := resolve_unguarded (ρ := ρ) hj

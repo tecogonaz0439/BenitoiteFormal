@@ -211,8 +211,8 @@ private theorem signature_tel (sat) {a b c : Ty}
 
 /-- 非公開署名の全型・行・範囲・値引数から、同長性も同じ入力の型だけで導く。 -/
 theorem response {P B Ψ name ts es rs ws r e}
-    (table : StandardKeyTyping.Table P B) (valid : P.VarianceValid) (decls : MapSetDeclarations P)
-    (args : BuiltinArgs P B Ψ name (signature B.sat) ts es rs ws r e) :
+    (table : StandardKeyTyping.Table P B) (valid : P.VarianceValid) (hlogic : P.logic = [])
+    (decls : MapSetDeclarations P) (args : BuiltinArgs P B Ψ name (signature B.sat) ts es rs ws r e) :
     ∃ out, delta ((table.declarations.flatMap StandardKeyTyping.DataDecl.entries).map Prod.fst)
         "%Map.replaceValues" ts es rs ws = some out ∧ Outcome.Typed P B Ψ out r ∧
       AdequateResult ws out ∧ (∀ n,out ≠ .exit n) := by
@@ -282,7 +282,9 @@ theorem response {P B Ψ name ts es rs ws r e}
             (.eq (length (.var 0)) (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))))
             (by simp [Ty.assume,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,size,length])
           simpa [size,length,Pred.open,predBind,termBind,termBind?,upValues,closedInput,closedKeys,closedValues,Ctx.facts,←Val.toTermSlots_eq_map] using h
-        have truth := eq.elim fun _ h => Entails.sound_nil (ι := SymbolModel.empty) h.2 (fun _ => none) (by simp [Ctx.facts])
+        obtain ⟨_, _, eq⟩ := eq
+        rw [hlogic] at eq
+        have truth := Entails.sound_nil (ι := SymbolModel.empty) eq (fun _ => none) (by simp [Ctx.facts])
         have hm := normalized_map_measure (fun _ => none)
           (StandardKeyTyping.key_closed_slots table valid hk sat) normal
         have hm' : (size (.mapValue (Val.toTermSlots ks) (Val.toTermSlots vs))).interpret SymbolModel.empty (fun _ => none) =

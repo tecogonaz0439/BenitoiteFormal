@@ -206,10 +206,10 @@ theorem completion {P : Refinement.Program} (T : StandardModel.DataTable P) {row
 /-- 合成済みの標準行と内部行は、同じ完成した表の Core と対象の条件を満たす。 -/
 theorem core {externals : List (ExternalKey × ExternalDecl)} {P : Refinement.Program}
     (T : StandardModel.DataTable P) (included : StandardModel.Includes externals P) {rows : Rows}
-    (valid : rows.Valid) :
+    (valid : rows.Valid) (hlogic : P.logic = []) :
     (builtins T rows).CoreAssumptions P ∧ (builtins T rows).TargetAgreement P :=
   StandardModel.completion_core (names rows) externals (names_wf valid) P T
-    (assumed rows) included (completion T valid)
+    (assumed rows) included hlogic (completion T valid)
 
 end
 end Benitoite.Release.Refinement.Surface.PredicateRows

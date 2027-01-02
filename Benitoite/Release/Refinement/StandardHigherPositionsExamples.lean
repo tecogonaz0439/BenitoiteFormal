@@ -15,22 +15,22 @@ example (P : Program) : Ty.LeQ P [] .empty OpenSubstitution.Δ OpenSubstitution.
 example : Eff.Covers OpenSubstitution.Δ OpenSubstitution.Ψ
    (Eff.bind OpenSubstitution.θ OpenSubstitution.outer) (Eff.bind OpenSubstitution.θ OpenSubstitution.inner) :=
  OpenSubstitution.all_open_covers
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
+example (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (F R U) ∧
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F R U)] [] (.var 0) (F I U) :=
- ⟨(callback_checked P B Ψ).2.2.1,(callback_checked P B Ψ).2.2.2⟩
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
+ ⟨(callback_checked P B Ψ hlogic).2.2.1,(callback_checked P B Ψ hlogic).2.2.2⟩
+example (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  HasTypeVQ P B Ψ Qempty [] [some (F U R)] [] (.var 0) (F U I) ∧
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F U I)] [] (.var 0) (F U R) :=
- ⟨(result_checked P B Ψ).2.2.1,(result_checked P B Ψ).2.2.2⟩
+ ⟨(result_checked P B Ψ hlogic).2.2.1,(result_checked P B Ψ hlogic).2.2.2⟩
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
  HasTypeVQ P B Ψ Qempty [] [some (F U U)] [] (.var 0) (F U U (Eff.singleFail I)) ∧
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F U U (Eff.singleFail I))] [] (.var 0) (F U U) :=
  ⟨(effect_checked P B Ψ).2.2.1,(effect_checked P B Ψ).2.2.2⟩
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
+example (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  HasTypeVQ P B Ψ Qempty [] [some (.list (F I R))] [] (.var 0) (.list (F R I)) ∧
  ¬ HasTypeVQ P B Ψ Qempty [] [some (.list (F R I))] [] (.var 0) (.list (F I R)) :=
- ⟨(list_checked P B Ψ).2.2.1,(list_checked P B Ψ).2.2.2⟩
+ ⟨(list_checked P B Ψ hlogic).2.2.1,(list_checked P B Ψ hlogic).2.2.2⟩
 example (B : Builtins) (Ψ : StoreTy) :
  HasTypeVQ StandardVariance.program B Ψ Qempty [] [some (.data "Option" [R])] [] (.var 0) (.data "Option" [I]) ∧
  ¬ HasTypeVQ StandardVariance.program B Ψ Qempty [] [some (.data "Option" [I])] [] (.var 0) (.data "Option" [R]) :=
@@ -47,12 +47,12 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (.fn ["other"] [I] U Eff.empty) :=
  (names_arity_checked P B Ψ).2.2.2.2.1
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
+example (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  (∃ r e, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v2,v5] (depTel false) r e ∧
-   Ty.LeQ P [] .empty [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e) ∧
+   Ty.ScopedLe P B [] [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e) ∧
  (¬ HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨25,by decide⟩)) r52) ∧
  (¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25)) :=
- ⟨dep_apply P B Ψ,swapped_result_rejected P B Ψ,swapped_fail_rejected⟩
+ ⟨dep_apply P B Ψ,swapped_result_rejected P B Ψ hlogic,swapped_fail_rejected⟩
 example (P : Program) :
  Ty.LeQ P [] .empty OpenSubstitution.Δ OpenSubstitution.Ψ
   (nSource.bind OpenSubstitution.θ) ((nonemptyType U).bind OpenSubstitution.θ) ∧

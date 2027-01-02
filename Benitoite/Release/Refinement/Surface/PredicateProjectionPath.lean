@@ -34,14 +34,14 @@ private theorem readPath_append (v : Val) (left right : List FieldRef) :
 
 /-- 型付きの受け手から、全ての取り出しが成功した同じ欄の値と型を得る。 -/
 theorem AccessPath.select {P B Ψ a route b v}
-    (path : AccessPath P a route b) (valid : P.VarianceValid)
+    (path : AccessPath P a route b) (valid : P.VarianceValid) (hlogic : P.logic = [])
     (typed : HasTypeVQ P B Ψ Qempty [] [] [] v a.norm) :
     ∃ w, readPath v route = some w ∧ HasTypeVQ P B Ψ Qempty [] [] [] w b.norm := by
   induction path generalizing v with
   | nil a => exact ⟨v, rfl, typed⟩
   | @field a b c pattern ref rest hp hex hb tail ih =>
     have inhabited : Inhabits P a.norm v := by
-      simpa only [Ty.norm_idem] using inhabits_of_typed valid typed
+      simpa only [Ty.norm_idem] using inhabits_of_typed valid hlogic typed
     obtain ⟨p, hm, matched⟩ := hex v inhabited
     cases List.mem_singleton.mp hm
     obtain ⟨values, hv⟩ := Option.isSome_iff_exists.mp matched

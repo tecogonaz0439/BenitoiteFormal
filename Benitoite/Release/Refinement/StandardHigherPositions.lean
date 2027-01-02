@@ -47,11 +47,11 @@ private theorem reverse_rejected {P : Program} {Γ : Ctx} (facts : Γ.facts = []
 
 private theorem var_core {P B Ψ source target}
  (h : HasTypeVQ P B Ψ Qempty [] [some source] [] (.var 0) target) :
- Ty.LeQ P [] .empty [some source] [] source.norm.core target.norm.core := by
+ Ty.ScopedLe P B [] [some source] [] source.norm.core target.norm.core := by
  obtain ⟨a,b,hi,ho,ht,le⟩ := h.inv_var rfl
  have eq : a = source := Option.some.inj (Option.some.inj hi).symm
- subst a
- simpa only [ht] using le.elim fun _ h => h.2.stripScope_nil
+ subst a ht
+ exact le
 
 private theorem callback_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
  HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (F R U) := by
@@ -63,15 +63,16 @@ private theorem callback_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
   Ctx.Readable,Ctx.extend,Ty.Declared,declaredTys,declaredEff,Pred.Declared,Term.Declared,Ctx.declarationSelf,
   Ty.shiftV,NamesWF,Eff.WF,Eff.Canonical,Eff.empty,Eff.norm]
 
-private theorem callback_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
+private theorem callback_reject (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F R U)] [] (.var 0) (F I U) := by
  intro h
- have l := var_core h
+ obtain ⟨_,_,l⟩ := var_core h
  obtain ⟨u,hu,rel⟩ := l.fnCore rfl
  cases Option.some.inj hu
  obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
- have le' : Ty.LeQ P [] .empty [some (F R U)] [] I R.norm := le
+ have le' : Ty.LeQ P P.logic _ [some (F R U)] [] I R.norm := le
+ rw [hlogic] at le'
  apply reverse_rejected (P := P) (Γ := [some (F R U)]) (by rfl)
  exact .trans le' (.convert (Ty.norm_idem R))
 
@@ -96,16 +97,18 @@ private theorem result_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
  (.fn (by simp [NamesWF]) (by simp [NamesWF]) (.cons .refl .nil) .forget (Eff.Covers.refl _ _ _))
  (basic_ann P _).1
 
-private theorem result_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
+private theorem result_reject (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F U I)] [] (.var 0) (F U R) := by
  intro h
- obtain ⟨u,hu,rel⟩ := (var_core h).fnCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨u,hu,rel⟩ := l.fnCore rfl
  cases Option.some.inj hu
  obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
  obtain ⟨r,e,he,out,cov⟩ := tail.done_outputs
  cases he
- have out' : Ty.LeQ P [] _ (Ctx.extend [some (F U I)] U) [] I R.norm := out
+ have out' : Ty.LeQ P P.logic _ (Ctx.extend [some (F U I)] U) [] I R.norm := out
+ rw [hlogic] at out'
  exact reverse_rejected (P := P) (Γ := Ctx.extend [some (F U I)] U) (by rfl)
    (.trans out' (.convert (Ty.norm_idem R)))
 
@@ -121,7 +124,8 @@ private theorem effect_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
 private theorem effect_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F U U (Eff.singleFail I))] [] (.var 0) (F U U) := by
  intro h
- obtain ⟨u,hu,rel⟩ := (var_core h).fnCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨u,hu,rel⟩ := l.fnCore rfl
  cases Option.some.inj hu
  obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
@@ -138,16 +142,18 @@ private theorem list_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
  (.list (.fn (by simp [NamesWF]) (by simp [NamesWF]) (.cons .forget .nil) .forget (Eff.Covers.refl _ _ _)))
  (basic_ann P _).2.2.1
 
-private theorem list_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
+private theorem list_reject (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (.list (F R I))] [] (.var 0) (.list (F I R)) := by
  intro h
- obtain ⟨b,hb,le⟩ := (var_core h).listCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨b,hb,le⟩ := l.listCore rfl
  cases Option.some.inj hb
  obtain ⟨u,hu,rel⟩ := le.fnCore rfl
  cases Option.some.inj hu
  obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
- have le' : Ty.LeQ P [] .empty [some (.list (F R I))] [] I R.norm := le
+ have le' : Ty.LeQ P P.logic _ [some (.list (F R I))] [] I R.norm := le
+ rw [hlogic] at le'
  exact reverse_rejected (P := P) (Γ := [some (.list (F R I))]) (by rfl)
    (.trans le' (.convert (Ty.norm_idem R)))
 /-- 負位置の型引数を持つConsumerの具体的な構成子表。 -/
@@ -212,10 +218,11 @@ private theorem option_accept (B : Builtins) (Ψ : StoreTy) :
 private theorem option_reject (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ StandardVariance.program B Ψ Qempty [] [some (.data "Option" [I])] [] (.var 0) (.data "Option" [R]) := by
  intro h
- obtain ⟨bs,hb,ha⟩ := (var_core h).dataCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨bs,hb,ha⟩ := l.dataCore rfl
  have eq : bs = [R.norm] := (Ty.data.inj hb).2.symm
  subst bs
- change TypeArgsLe StandardVariance.program [] .empty [some (.data "Option" [I])] [] [.covariant] [I] [R.norm] at ha
+ change TypeArgsLe StandardVariance.program [] _ [some (.data "Option" [I])] [] [.covariant] [I] [R.norm] at ha
  cases ha with
  | covariant_cons le rest =>
    exact reverse_rejected (P := StandardVariance.program) (Γ := [some (.data "Option" [I])]) (by rfl)
@@ -234,10 +241,11 @@ private theorem consumer_accept (B : Builtins) (Ψ : StoreTy) :
 private theorem consumer_reject (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ consumerProgram B Ψ Qempty [] [some (.data "Consumer" [R])] [] (.var 0) (.data "Consumer" [I]) := by
  intro h
- obtain ⟨bs,hb,ha⟩ := (var_core h).dataCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨bs,hb,ha⟩ := l.dataCore rfl
  have eq : bs = [I] := (Ty.data.inj hb).2.symm
  subst bs
- change TypeArgsLe consumerProgram [] .empty [some (.data "Consumer" [R])] [] [.contravariant] [R.norm] [I] at ha
+ change TypeArgsLe consumerProgram [] _ [some (.data "Consumer" [R])] [] [.contravariant] [R.norm] [I] at ha
  cases ha with
  | contravariant_cons le rest =>
    exact reverse_rejected (P := consumerProgram) (Γ := [some (.data "Consumer" [R])]) (by rfl)
@@ -270,7 +278,8 @@ private theorem reference_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
 private theorem reference_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (.reference R)] [] (.var 0) (.reference I) := by
  intro h
- obtain ⟨b,hb,eq⟩ := (var_core h).refCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨b,hb,eq⟩ := l.refCore rfl
  cases Option.some.inj hb
  cases eq
 
@@ -293,7 +302,8 @@ private theorem fail_value_accept (P : Program) (B : Builtins) (Ψ : StoreTy) :
 private theorem fail_value_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F U U (Eff.singleFail R))] [] (.var 0) (F U U (Eff.singleFail I)) := by
  intro h
- obtain ⟨u,hu,rel⟩ := (var_core h).fnCore rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ obtain ⟨u,hu,rel⟩ := l.fnCore rfl
  cases Option.some.inj hu
  obtain ⟨b,t,_,ht,le,_,tail⟩ := rel.param_inputs
  cases ht
@@ -313,14 +323,16 @@ private theorem names_wellformed : NamesWF ["value"] [I] ∧ NamesWF ["other"] [
 private theorem names_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (.fn ["other"] [I] U Eff.empty) := by
  intro h
- have same := (var_core h).names_eq rfl rfl
+ obtain ⟨_,_,l⟩ := var_core h
+ have same := l.names_eq rfl rfl
  change ["value"] = ["other"] at same
  exact (by decide : ("value" : String) ≠ "other") (List.cons.inj same).1
 
 private theorem arity_reject (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ¬ HasTypeVQ P B Ψ Qempty [] [some (F I U)] [] (.var 0) (.fn ["value","extra"] [I,U] U Eff.empty) := by
  intro h
- have same := congrArg List.length ((var_core h).names_eq rfl rfl)
+ obtain ⟨_,_,l⟩ := var_core h
+ have same := congrArg List.length (l.names_eq rfl rfl)
  change 1 = 2 at same
  cases same
 
@@ -391,8 +403,8 @@ private theorem dep_args (P : Program) (B : Builtins) (Ψ : StoreTy) :
 /-- 元列の注釈と反変関係へ同じ二実引数を適用し、依存結果と潜在Failを同時に得る。 -/
 theorem dep_apply (P : Program) (B : Builtins) (Ψ : StoreTy) :
  ∃ r e, HasTypeTelArgsQ P B Ψ Qempty [] [] [] [v2,v5] (depTel false) r e ∧
-   Ty.LeQ P [] .empty [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e :=
- by obtain ⟨r,e,h1,⟨_,_,le⟩,h2⟩ := TelClosure.apply (by intro i a h; cases h) (dep_annotation P false) (.ofClosure (dep_relation P)) (dep_args P B Ψ); exact ⟨r,e,h1,le.stripScope_nil,h2⟩
+   Ty.ScopedLe P B [] [] [] r r25 ∧ Eff.Covers [] [] (Eff.singleFail r25) e :=
+ by obtain ⟨r,e,h1,le,h2⟩ := TelClosure.apply (by intro i a h; cases h) (dep_annotation P false) (.ofClosure (dep_relation P)) (dep_args P B Ψ); exact ⟨r,e,h1,le,h2⟩
 
 theorem swapped_fail_rejected : ¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.singleFail r25) := by
  intro h
@@ -400,13 +412,15 @@ theorem swapped_fail_rejected : ¬ Eff.Covers [] [] (Eff.singleFail r52) (Eff.si
  have bad := (Eff.memFail_single_iff _ _).mp (h.2 r25 hi)
  cases bad
 
-theorem swapped_result_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem swapped_result_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  ¬ HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨25,by decide⟩)) r52 := by
  intro h
  have he := h.facts (t := .integer 25) rfl
    (.eq (.var 0) (.add (.scale 10 (.integer 5)) (.integer 2))) (by
     simp [r52,I,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
- have bad := he.elim fun _ h => h.2.sound_nil (ι := SymbolModel.empty) (fun _ => none) (by simp [Ctx.facts])
+ obtain ⟨_, _, he⟩ := he
+ rw [hlogic] at he
+ have bad := he.sound_nil (ι := SymbolModel.empty) (fun _ => none) (by simp [Ctx.facts])
  have no : (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret SymbolModel.empty (fun _ => none) = false := by decide
  change (Pred.eq (.integer 25) (.add (.scale 10 (.integer 5)) (.integer 2))).interpret SymbolModel.empty (fun _ => none) = true at bad
  rw [no] at bad; cases bad
@@ -504,16 +518,16 @@ private theorem data_annotations :
   Ty.shiftV,option_arity,consumer_arity]
 
 /-- 関数入力の反変を、整形式な両型と同じ変数で検査する。 -/
-theorem callback_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem callback_checked (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  PositionChecked P B Ψ (F I U) (F R U) :=
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
-  callback_accept P B Ψ,callback_reject P B Ψ⟩
+  callback_accept P B Ψ,callback_reject P B Ψ hlogic⟩
 
 /-- 関数結果の共変を、整形式な両型と同じ変数で検査する。 -/
-theorem result_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem result_checked (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  PositionChecked P B Ψ (F U R) (F U I) :=
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
-  result_accept P B Ψ,result_reject P B Ψ⟩
+  result_accept P B Ψ,result_reject P B Ψ hlogic⟩
 
 /-- 潜在効果の集合の拡大を、整形式な両型と同じ変数で検査する。 -/
 theorem effect_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
@@ -522,10 +536,10 @@ theorem effect_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
   effect_accept P B Ψ,effect_reject P B Ψ⟩
 
 /-- List内の関数の入力反変・結果共変を、整形式な両型と同じ変数で検査する。 -/
-theorem list_checked (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem list_checked (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
  PositionChecked P B Ψ (.list (F I R)) (.list (F R I)) :=
  ⟨local_annotations P _ _ (by simp [localTypes]),local_annotations P _ _ (by simp [localTypes]),
-  list_accept P B Ψ,list_reject P B Ψ⟩
+  list_accept P B Ψ,list_reject P B Ψ hlogic⟩
 
 /-- 同じ実構成子表の検証済み変性と実DataArityの下で、dataの引数を検査する。 -/
 theorem option_checked (B : Builtins) (Ψ : StoreTy) :

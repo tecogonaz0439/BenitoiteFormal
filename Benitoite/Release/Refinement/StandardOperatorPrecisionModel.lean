@@ -139,7 +139,7 @@ theorem complete_core (externals : List (ExternalKey × ExternalDecl)) :
     Builtins.CoreAssumptions (StandardModel.program externals)
       (StandardModel.complete StandardModel.nameLists (StandardModel.dataTable externals) StandardModel.ApplicationExamples.noAssumptions) :=
   (StandardModel.completion_core _ externals StandardModel.nameLists_wf _ _ _
-    (StandardModel.Includes.refl externals)
+    (StandardModel.Includes.refl externals) rfl
     (StandardModel.ApplicationExamples.noAssumptions_completion StandardModel.nameLists_wf _)).1
 
 end

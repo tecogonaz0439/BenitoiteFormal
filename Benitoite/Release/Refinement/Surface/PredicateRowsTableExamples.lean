@@ -40,7 +40,7 @@ theorem signature_lookup : table.sig key = some entry.signature :=
 /-- 内部の全入力の応答の条件も、標準表の合成に含まれる。 -/
 theorem conditions :
     table.CoreAssumptions (StandardModel.program []) ∧ table.TargetAgreement (StandardModel.program []) :=
-  core data (StandardModel.Includes.refl []) valid
+  core data (StandardModel.Includes.refl []) valid rfl
 
 end
 end Benitoite.Release.Refinement.Surface.PredicateRows.TableExamples

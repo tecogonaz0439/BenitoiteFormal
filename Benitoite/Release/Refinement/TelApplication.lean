@@ -46,7 +46,7 @@ theorem TelLe.open_tail {P B Ψ Q C Γ Φ b t u v}
     (tail : TelLe P [] .empty (Γ.extend b) (Φ.map Pred.lift) t u)
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v b) :
     ∃ W, VClaims.Justified P B C Γ Φ W ∧
-      TelLe P [] (Ctx.scope P Γ W) Γ Φ (Tel.bind (Tel.argumentsEnv v) t) (Tel.bind (Tel.argumentsEnv v) u) :=
+      TelLe P P.logic (Ctx.scope P Γ W) Γ Φ (Tel.bind (Tel.argumentsEnv v) t) (Tel.bind (Tel.argumentsEnv v) u) :=
   (tail.ofNilLogic.mono_scope (ScopeLe.empty _)).openScoped (vs := []) (cs := []) hb ⟨nofun, .nil⟩ nofun hv
 
 /-- 二番目の型・結果・効果を、順序を保った同じ二実値で具体化する。 -/

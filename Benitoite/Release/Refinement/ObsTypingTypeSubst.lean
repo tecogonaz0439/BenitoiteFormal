@@ -100,7 +100,7 @@ mutual
       subst hC
       have hm := Transport.types Γ Φ (typeEnvAt C1.length ts es) rfl
         (typeEnvAt_ordinary _ _ _ hi.typeKinds.ordinary)
-      have ent : Entails [] (Ctx.scope P (Γ.bindTypes (typeEnvAt C1.length ts es)) (substClaims C1.length ts es Γ vs)).closedPart
+      have ent : Entails P.logic (Ctx.scope P (Γ.bindTypes (typeEnvAt C1.length ts es)) (substClaims C1.length ts es Γ vs)).closedPart
           (Γ.bindTypes (typeEnvAt C1.length ts es)).sortTable ((Γ.bindTypes (typeEnvAt C1.length ts es)).facts ++ Φ)
           (p.open t) := by
         have h := hm.entails_closed he

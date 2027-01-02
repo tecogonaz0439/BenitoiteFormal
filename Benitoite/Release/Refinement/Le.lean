@@ -194,7 +194,7 @@ theorem TypeArgsLe.ofNilLogic {P A Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ 
 
 mutual
 /-- 空の表の導出は、範囲を空にしても導出である（空の表では証明書の検査が範囲に依らない。`Entails.stripScope_nil`）。
-この組は、表が空のときの読みである。表を空でなくするときに、これを使う例と一緒に見直す。 -/
+この組は空の表の導出についての補題であり、核の判断の導出（表 `P.logic`）には、表が空と分かる具体のプログラムでだけ使える。 -/
 theorem Ty.LeQ.stripScope_nil {P A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) : Ty.LeQ P [] .empty Γ Φ a b :=
   match h with
   | .refl => .refl

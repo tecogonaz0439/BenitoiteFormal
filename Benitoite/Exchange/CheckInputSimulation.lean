@@ -268,7 +268,7 @@ theorem checkCanonical_coreSetting {input b s operators entry}
   obtain ⟨names, _, _, impls⟩ := checkCanonical_support accepted
   have namesWF := CompletionAgreement.completeStatic_wf basis.assumed basis.valid.2
   haveI env : StandardModel.RowEnv P B :=
-    StandardModel.RowEnv.ofAgree namesWF basis.data includes (StandardModel.complete_agree L basis.data A)
+    StandardModel.RowEnv.ofAgree namesWF basis.data includes formed.logic (StandardModel.complete_agree L basis.data A)
   have checkedSource : CheckTables.CheckedUnder (CheckPreparation.resolveProgram basis.rows source) entry.val.input :=
     programEq ▸ checked
   have rel := resolved_program_rel entry.val.input.opPrim basis.rows source base (ResolvedSafe.of_checked checkedSource)
@@ -421,10 +421,11 @@ theorem checkCanonical_simulation {input b s operators entry}
   obtain ⟨stateful, names, resolution⟩ := checkCanonical_io_responses accepted delta reply contract
   have resources : ResourceCallsAgree source basis.rows P B responses :=
     checkCanonical_resource_calls accepted delta reply contract source basis.rows
+  obtain ⟨formed, _, _, _⟩ := checkCanonical_static_sound accepted A rfl
   obtain ⟨_, includes, _, _⟩ := checkCanonical_additions accepted A rfl
   have namesWF := CompletionAgreement.completeStatic_wf basis.assumed basis.valid.2
   haveI env : StandardModel.RowEnv P B :=
-    StandardModel.RowEnv.ofAgree namesWF basis.data includes (StandardModel.complete_agree L basis.data A)
+    StandardModel.RowEnv.ofAgree namesWF basis.data includes formed.logic (StandardModel.complete_agree L basis.data A)
   haveI responseEnv : StandardModel.RowEnv P (responseTable (.custom O) basis.rows) := table ▸ env
   have agree : Builtins.ComposedAgree L basis.data.base O :=
     { StandardModel.complete_agree L basis.data A with
@@ -433,7 +434,7 @@ theorem checkCanonical_simulation {input b s operators entry}
       delta := (StandardModel.complete_agree (CompletionAgreement.completeStatic basis.assumed []).1 basis.data
         (CompletionAgreement.assumeFromCatalog basis.assumed [] delta reply)).delta }
   haveI sourceLookup : StandardModel.RowLookup (Benitoite.Release.Refinement.Surface.Check.BuiltinSource.custom O).builtins :=
-    (StandardModel.RowEnv.ofAgree namesWF basis.data includes agree).toRowLookup
+    (StandardModel.RowEnv.ofAgree namesWF basis.data includes formed.logic agree).toRowLookup
   have sourcePure : (Benitoite.Release.Refinement.Surface.Check.BuiltinSource.custom O).builtins.PureResourceFree := by
     intro name sg found kind
     exact stateful.pureResourceFree name sg (checkCanonical_original_sig accepted delta reply found) kind

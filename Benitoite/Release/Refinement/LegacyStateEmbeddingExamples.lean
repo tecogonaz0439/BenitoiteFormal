@@ -198,7 +198,7 @@ theorem held_lambda_typed :
 
 theorem held_lambda_covered : ∃ p ∈ ([.wild] : List Pat), (matchVal p (embedHeldVal functionValue)).isSome := by
   apply Capture.typed_coverage (P := embedProgramWithKinds kinds oldProgram) (B := builtins)
-    (Ψ := embedStoreTy S) (a := embedTy F) (cap := Capture.empty) tables.varianceValid
+    (Ψ := embedStoreTy S) (a := embedTy F) (cap := Capture.empty) tables.varianceValid rfl
   · simpa only [Capture.closeTy,substTyValues_embed,embedTy_norm,legacy_normal function_type.2.1] using held_lambda_typed
   · intro v hv; exact ⟨.wild,by simp,by simp [matchVal]⟩
 

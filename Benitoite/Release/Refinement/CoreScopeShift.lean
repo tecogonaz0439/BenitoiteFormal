@@ -61,7 +61,7 @@ theorem VClaims.SubOk.shiftV {k c : Nat} {Γ Δ : Ctx} {Φ Ξ : List Pred} (hm :
   refine VClaims.SubOk.map (fun x rest hl => ?_) h
   have hl' := hl.rawBind (renEnv (shiftIndex k c)) ht
     (B := Ctx.scope P Δ (rest.map (VClaim.shiftV k c))) (Ctx.scope_shift_le hm rest)
-  change Ty.LeQ P [] _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
+  change Ty.LeQ P P.logic _ Δ Ξ (renameTy (shiftIndex k c) _) (renameTy (shiftIndex k c) _) at hl'
   rw [renameTy_shiftIndex] at hl'
   exact hl'
 

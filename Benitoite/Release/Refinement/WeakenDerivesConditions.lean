@@ -91,9 +91,9 @@ theorem VClaims.weaken_derives {B store Q C} {Γ : Ctx} {Φ Ξ : List Pred} {vs 
     (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Γ Ξ p)
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs) :
     ∃ vs', VClaims.Justified P B C Γ Ξ vs' ∧
-      (∀ p, Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p →
-        Entails [] (Ctx.scope P Γ vs').closedPart Γ.sortTable (Γ.facts ++ Ξ) p) ∧
-      (∀ a b, Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Ty.LeQ P [] (Ctx.scope P Γ vs') Γ Ξ a b) := by
+      (∀ p, Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p →
+        Entails P.logic (Ctx.scope P Γ vs').closedPart Γ.sortTable (Γ.facts ++ Ξ) p) ∧
+      (∀ a b, Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b → Ty.LeQ P P.logic (Ctx.scope P Γ vs') Γ Ξ a b) := by
   have ht : TypedImages P B store Q C Γ Γ Ξ Val.var := fun i a hi ho => by
     rw [substTyValues_var]; exact .V_Normal (.V_Var hi ho)
   have hid : ∀ p, predBind (valEnv Val.var).values p = p := fun p => predBind_id p

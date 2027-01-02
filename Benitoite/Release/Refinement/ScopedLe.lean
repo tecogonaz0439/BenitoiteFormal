@@ -80,11 +80,11 @@ theorem HasTypeVQ.openImages {P B Ψ Q C Γ Φ v a} (hv : HasTypeVQ P B Ψ Q C �
 theorem HasTypeVQ.openScope {P B Ψ Q C Γ Φ b cs v} {vs : List VClaim}
     (hb : Ty.Annotation P C Γ b)
     (hvs : VClaims.Justified P B C Γ Φ vs)
-    (hcs : ∀ c ∈ cs, Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ b c)
+    (hcs : ∀ c ∈ cs, Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ b c)
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v b) :
     ∃ W, VClaims.Justified P B C Γ Φ W ∧
       TransportCore (valEnv (openValue v)) (Γ.extend b) (Φ.map Pred.lift) Γ Φ ∧
-      (∀ p ∈ (Γ.extend b).facts ++ Φ.map Pred.lift, Entails [] (Ctx.scope P Γ W).closedPart Γ.sortTable
+      (∀ p ∈ (Γ.extend b).facts ++ Φ.map Pred.lift, Entails P.logic (Ctx.scope P Γ W).closedPart Γ.sortTable
         (Γ.facts ++ Φ) (predBind (valEnv (openValue v)).values p)) ∧
       ScopeLe ((((Ctx.scope P Γ vs).extend b).withSelf cs).rawBind (valEnv (openValue v))).closedPart
         (Ctx.scope P Γ W).closedPart := by
@@ -141,9 +141,9 @@ theorem HasTypeVQ.openScope {P B Ψ Q C Γ Φ b cs v} {vs : List VClaim}
 theorem TelClosure.openScoped {P B Ψ Q C Γ Φ b cs t u v} {vs : List VClaim}
     (hb : Ty.Annotation P C Γ b)
     (hvs : VClaims.Justified P B C Γ Φ vs)
-    (hcs : ∀ c ∈ cs, Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ b c)
+    (hcs : ∀ c ∈ cs, Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ b c)
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v b)
-    (h : TelClosure P [] (((Ctx.scope P Γ vs).extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t u) :
+    (h : TelClosure P P.logic (((Ctx.scope P Γ vs).extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t u) :
     TelClosure.Scoped P B C Γ Φ (Tel.bind (Tel.argumentsEnv v) t) (Tel.bind (Tel.argumentsEnv v) u) := by
   obtain ⟨W, hW, hc, hf, hAB⟩ := hv.openScope hb hvs hcs
   have hr := h.rawBindWith (valEnv (openValue v)) hc hf hAB
@@ -154,9 +154,9 @@ theorem TelClosure.openScoped {P B Ψ Q C Γ Φ b cs t u v} {vs : List VClaim}
 theorem Ty.LeQ.openScoped {P B Ψ Q C Γ Φ b cs r s v} {vs : List VClaim}
     (hb : Ty.Annotation P C Γ b)
     (hvs : VClaims.Justified P B C Γ Φ vs)
-    (hcs : ∀ c ∈ cs, Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ b c)
+    (hcs : ∀ c ∈ cs, Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ b c)
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v b)
-    (h : Ty.LeQ P [] (((Ctx.scope P Γ vs).extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) r s) :
+    (h : Ty.LeQ P P.logic (((Ctx.scope P Γ vs).extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) r s) :
     Ty.ScopedLe P B C Γ Φ (substTyValues (openValue v) r) (substTyValues (openValue v) s) := by
   obtain ⟨W, hW, hc, hf, hAB⟩ := hv.openScope hb hvs hcs
   exact ⟨_, hW, (h.rawBindWith (valEnv (openValue v)) hc hf hAB).norm⟩
@@ -165,11 +165,11 @@ theorem Ty.LeQ.openScoped {P B Ψ Q C Γ Φ b cs r s v} {vs : List VClaim}
 theorem TelLe.openScoped {P B Ψ Q C Γ Φ b cs t u v} {vs : List VClaim}
     (hb : Ty.Annotation P C Γ b)
     (hvs : VClaims.Justified P B C Γ Φ vs)
-    (hcs : ∀ c ∈ cs, Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ b c)
+    (hcs : ∀ c ∈ cs, Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ b c)
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v b)
-    (h : TelLe P [] (((Ctx.scope P Γ vs).extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t u) :
+    (h : TelLe P P.logic (((Ctx.scope P Γ vs).extend b).withSelf cs) (Γ.extend b) (Φ.map Pred.lift) t u) :
     ∃ W, VClaims.Justified P B C Γ Φ W ∧
-      TelLe P [] (Ctx.scope P Γ W) Γ Φ (Tel.bind (Tel.argumentsEnv v) t) (Tel.bind (Tel.argumentsEnv v) u) := by
+      TelLe P P.logic (Ctx.scope P Γ W) Γ Φ (Tel.bind (Tel.argumentsEnv v) t) (Tel.bind (Tel.argumentsEnv v) u) := by
   obtain ⟨W, hW, hc, hf, hAB⟩ := hv.openScope hb hvs hcs
   have hr := (h.rawBindWith (valEnv (openValue v)) hc hf hAB).norm
   rw [valEnv_openValue] at hr

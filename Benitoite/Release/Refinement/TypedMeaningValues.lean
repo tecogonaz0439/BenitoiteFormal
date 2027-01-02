@@ -401,13 +401,14 @@ private theorem checkedWitness_kind {P B Ψ o k r snapshot target req}
   | request _ _ _ _ _ hm => exact snapshotMem_kind hm
 
 /-- 閉じた型付き値の観測から、自己モデルで型域を読む。 -/
-theorem carrierFacts_meaning_closed {P B Ψ Q C v a}
+theorem carrierFacts_meaning_closed {P B Ψ Q C v a} (hlogic : P.logic = [])
     (h : HasTypeVQ P B Ψ Q C [] [] v a) (η : ObservationEnvModel) :
     ∀ p ∈ a.carrierFacts, p.interpret ι (selfModel η v) = true := by
   intro p hp
   obtain ⟨s,hs⟩ := Ty.carrierFacts_hasSort hp
   obtain ⟨t,ht,hr⟩ := h.observation hs
   obtain ⟨_, _, he⟩ := h.carrierFacts p hp
+  rw [hlogic] at he
   simp only [ht, Option.getD_some] at he
   have hw := closed_of_refs hr.references
   exact carrier_bridge ht hw hp (by
@@ -415,7 +416,7 @@ theorem carrierFacts_meaning_closed {P B Ψ Q C v a}
     simp [Ctx.facts])
 
 mutual
-  theorem typed_meaning_aux {P : Program} {B Ψ Q C Γ Φ v a} (valid : P.VarianceValid)
+  theorem typed_meaning_aux {P : Program} {B Ψ Q C Γ Φ v a} (valid : P.VarianceValid) (hlogic : P.logic = [])
       (h : HasTypeVQ P B Ψ Q C Γ Φ v a) (hΓ : Γ = []) (hΦ : Φ = []) :
       ValueMeaning P (fun _ => none) a v := by
     match h with
@@ -444,51 +445,53 @@ mutual
     | .V_LocLazy .. => exact .mk .lazy (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_Bytes .. => exact .mk .bytes (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_Con lookup n _ wf hs _ =>
-      exact constructor_meaning lookup n wf (typed_meaning_auxs valid hs hΓ hΦ)
+      exact constructor_meaning lookup n wf (typed_meaning_auxs valid hlogic hs hΓ hΦ)
     | .V_Super .. => exact .mk .dict (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_List hs .. =>
-      exact .mk (.list (typed_each_norm valid hs hΓ hΦ)) (by intro p hp; cases hp) (by intro p hp; cases hp)
+      exact .mk (.list (typed_each_norm valid hlogic hs hΓ hΦ)) (by intro p hp; cases hp) (by intro p hp; cases hp)
     | .V_Sub hv sub .. =>
-      have m := typed_meaning_aux valid hv hΓ hΦ
+      rw [hlogic] at sub
+      have m := typed_meaning_aux valid hlogic hv hΓ hΦ
       subst hΓ hΦ
       exact valueMeaning_sub valid sub (by simp [Ctx.facts]) (by simp) m
-    | .V_Normal hv => exact (ValueMeaning.norm_iff _ _ _ _).mpr (typed_meaning_aux valid hv hΓ hΦ)
+    | .V_Normal hv => exact (ValueMeaning.norm_iff _ _ _ _).mpr (typed_meaning_aux valid hlogic hv hΓ hΦ)
     | .V_Refine hv _ ht _ _ he _ declared _ _ =>
-      have m := typed_meaning_aux valid hv hΓ hΦ
+      rw [hlogic] at he
+      have m := typed_meaning_aux valid hlogic hv hΓ hΦ
       subst hΓ hΦ
       refine ValueMeaning.refined_iff.mpr ⟨m, ?_⟩
       have href := hv.observation_references ht
       exact refine_bridge hv valid declared ht (closed_of_refs href)
         (he.sound_nil _ (by simp [Ctx.facts]))
-  theorem typed_meaning_auxs {P : Program} {B Ψ Q C Γ Φ vs as} (valid : P.VarianceValid)
+  theorem typed_meaning_auxs {P : Program} {B Ψ Q C Γ Φ vs as} (valid : P.VarianceValid) (hlogic : P.logic = [])
       (h : HasTypeVsQ P B Ψ Q C Γ Φ vs as) (hΓ : Γ = []) (hΦ : Φ = []) :
       ValueMeanings P (fun _ => none) as vs := by
     match h with
     | .nil => exact .nil
-    | .cons hv hs => exact .cons (typed_meaning_aux valid hv hΓ hΦ) (typed_meaning_auxs valid hs hΓ hΦ)
-  theorem typed_each_norm {P : Program} {B Ψ Q C Γ Φ vs a} (valid : P.VarianceValid)
+    | .cons hv hs => exact .cons (typed_meaning_aux valid hlogic hv hΓ hΦ) (typed_meaning_auxs valid hlogic hs hΓ hΦ)
+  theorem typed_each_norm {P : Program} {B Ψ Q C Γ Φ vs a} (valid : P.VarianceValid) (hlogic : P.logic = [])
       (h : HasTypeEachQ P B Ψ Q C Γ Φ vs a) (hΓ : Γ = []) (hΦ : Φ = []) :
       ValueMeaningEach P (fun _ => none) a.norm vs := by
     match h with
     | .nil => exact .nil
     | .cons hv hs =>
-      exact .cons ((ValueMeaning.norm_iff _ _ _ _).mpr (typed_meaning_aux valid hv hΓ hΦ))
-        (typed_each_norm valid hs hΓ hΦ)
+      exact .cons ((ValueMeaning.norm_iff _ _ _ _).mpr (typed_meaning_aux valid hlogic hv hΓ hΦ))
+        (typed_each_norm valid hlogic hs hΓ hΦ)
 end
 
 end TypedMeaning
 
-theorem typed_value_meaning_closed {P : Program} {B Ψ v a} (valid : P.VarianceValid)
+theorem typed_value_meaning_closed {P : Program} {B Ψ v a} (valid : P.VarianceValid) (hlogic : P.logic = [])
     (h : HasTypeVQ P B Ψ Qempty [] [] [] v a) : ValueMeaning P (fun _ => none) a v :=
-  TypedMeaning.typed_meaning_aux valid h rfl rfl
+  TypedMeaning.typed_meaning_aux valid hlogic h rfl rfl
 
-theorem inhabits_of_typed {P : Program} {B Ψ v a} (valid : P.VarianceValid)
+theorem inhabits_of_typed {P : Program} {B Ψ v a} (valid : P.VarianceValid) (hlogic : P.logic = [])
     (h : HasTypeVQ P B Ψ Qempty [] [] [] v a) : Inhabits P a.norm v :=
-  valueMeaning_inhabits_normal (typed_value_meaning_closed valid h)
+  valueMeaning_inhabits_normal (typed_value_meaning_closed valid hlogic h)
 
-theorem inhabits_of_typed_raw {P : Program} {B Ψ v a} (valid : P.VarianceValid)
+theorem inhabits_of_typed_raw {P : Program} {B Ψ v a} (valid : P.VarianceValid) (hlogic : P.logic = [])
     (h : HasTypeVQ P B Ψ Qempty [] [] [] v a) : Inhabits P a v :=
-  (Inhabits.norm_all_iff _ _).mp (inhabits_of_typed valid h)
+  (Inhabits.norm_all_iff _ _).mp (inhabits_of_typed valid hlogic h)
 
 end
 end Benitoite.Release.Refinement

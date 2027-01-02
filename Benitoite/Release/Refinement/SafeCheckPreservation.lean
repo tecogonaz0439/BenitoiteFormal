@@ -141,7 +141,7 @@ theorem check_contract_inputs {P B Ψ Q C Γ Φ t u v tel a e}
     HasTypeVQ P B Ψ Q C Γ Φ v t ∧ Ty.ScopedLe P B C Γ Φ (result u) a := by
   have wu : (result u).WF 0 0 0 := ⟨site.expectedWF,trivial,trivial⟩
   obtain ⟨vs,hvs,relation⟩ := relation
-  change TelClosure P [] _ Γ Φ (.param "value" t (.done ((result u).shiftV 1 0) (Eff.empty.shiftV 1 0))) tel at relation
+  change TelClosure P P.logic _ Γ Φ (.param "value" t (.done ((result u).shiftV 1 0) (Eff.empty.shiftV 1 0))) tel at relation
   rw [Ty.shiftV_of_wf_zero wu] at relation
   obtain ⟨y,tail,cs,rfl,hy,hcs,rest⟩ := relation.param_inputs
   cases args with

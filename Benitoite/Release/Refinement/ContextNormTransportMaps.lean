@@ -107,7 +107,7 @@ theorem ContextMap.declaration {P B store Q C Γ Δ Ξ}
 theorem ContextMap.facts {P B store Q C Γ Δ Ξ}
     (h : ContextMap P B store Q C Γ Δ Ξ) :
     ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
-      ∀ p ∈ Γ.facts, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
+      ∀ p ∈ Γ.facts, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
   apply Ctx.Derives.collect (f := fun r => r) (store := store) (Q := Q)
   intro p hp
   obtain ⟨i,a,q,hi,hq,rfl⟩ := Ctx.mem_facts.mp hp

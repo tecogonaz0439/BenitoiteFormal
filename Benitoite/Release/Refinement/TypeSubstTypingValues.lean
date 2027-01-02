@@ -411,7 +411,7 @@ theorem case_V_Sub :
 ∀ {Ψ : StoreTy} {Q : Benitoite.Release.NoFailCtx} {C : TypeCtx} {Γ : Ctx} {Φ : List Pred} {v : Val} {a b : Ty}
   {vs : List VClaim},
   HasTypeVQ P B Ψ Q C Γ Φ v a →
-    Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b →
+    Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b →
       Ty.WF 0 (List.length C) (List.length Γ) b →
         Ty.Sorted Γ b → Ty.Declared P C Γ b →
           (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
@@ -437,7 +437,7 @@ theorem case_V_Refine :
       v.toTerm? = some t →
         Pred.Sorted Γ (some a) p →
           Pred.WF (List.length Γ + 1) p →
-            Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+            Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
               Ty.Declared P C Γ a →
                 Pred.Declared P C Γ (some a) p →
                   (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
@@ -446,7 +446,7 @@ theorem case_V_Refine :
   subst C
   have hm := Transport.types Γ Φ (typeEnvAt C1.length us fs) rfl
     (typeEnvAt_ordinary _ _ _ hi.typeKinds.ordinary)
-  have ent : Entails [] (Ctx.scope P (Γ.bindTypes (typeEnvAt C1.length us fs)) (substClaims C1.length us fs Γ vs)).closedPart
+  have ent : Entails P.logic (Ctx.scope P (Γ.bindTypes (typeEnvAt C1.length us fs)) (substClaims C1.length us fs Γ vs)).closedPart
       (Γ.bindTypes (typeEnvAt C1.length us fs)).sortTable ((Γ.bindTypes (typeEnvAt C1.length us fs)).facts ++ Φ)
       (p.open t) := by
     have h := hm.entails_closed he

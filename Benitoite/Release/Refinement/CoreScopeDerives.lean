@@ -14,8 +14,8 @@ theorem Ctx.Derives.hyp {P B store Q C Δ Ξ p} (h : p ∈ Δ.facts ++ Ξ) : Ctx
 
 /-- 要素ごとに部分型を移せれば、同じ主張の列の部分型の条件が移る。 -/
 theorem VClaims.SubOk.mono {P : Program} {Γ Γ' : Ctx} {Φ Φ' : List Pred}
-    (hf : ∀ (x : VClaim) (rest : List VClaim), Ty.LeQ P [] (Ctx.scope P Γ rest) Γ Φ x.d x.c →
-      Ty.LeQ P [] (Ctx.scope P Γ' rest) Γ' Φ' x.d x.c) :
+    (hf : ∀ (x : VClaim) (rest : List VClaim), Ty.LeQ P P.logic (Ctx.scope P Γ rest) Γ Φ x.d x.c →
+      Ty.LeQ P P.logic (Ctx.scope P Γ' rest) Γ' Φ' x.d x.c) :
     ∀ {vs : List VClaim}, VClaims.SubOk P Γ Φ vs → VClaims.SubOk P Γ' Φ' vs
   | [], _ => .nil
   | _ :: _, .cons hl hr => .cons (hf _ _ hl) (VClaims.SubOk.mono hf hr)

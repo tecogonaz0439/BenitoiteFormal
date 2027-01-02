@@ -729,7 +729,7 @@ theorem postprocess_all {σ Ψ decoded}
       q.view=.ret result ∧ DecodeResult decoded result ∧
       HasTypeVQ recordProgram recordBuiltins Ψ Qempty [] [] [] result
         (.data "Result" [wholeType,.data "ConversionError" []]) := by
-  have inhabitant := inhabits_of_typed_raw record_valid typed
+  have inhabitant := inhabits_of_typed_raw record_valid rfl typed
   rcases inhabitant.data_inv "Result" [rawType,errorType] rfl with
     ⟨c,ts,vs,cd,rfl,lookup,owner,_,_,fields⟩ | bad
   · rcases result_only lookup owner with rfl | rfl

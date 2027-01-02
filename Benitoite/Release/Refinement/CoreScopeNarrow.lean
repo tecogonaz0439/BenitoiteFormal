@@ -81,10 +81,10 @@ theorem VClaims.SubOk.vclaimsFrom {Δ : Ctx} {Ξ : List Pred} (k : Nat) (Γ : Ct
 /-- 元の文脈の事実の導出（範囲 `ws`）に、条件の空の範囲の導出を足す。 -/
 theorem VClaims.facts_append {B C Δ Ξ} {fs Φ : List Pred}
     (h : ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
-      ∀ p ∈ fs, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p)
+      ∀ p ∈ fs, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p)
     (hf : ∀ p ∈ Φ, Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) :
     ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
-      ∀ p ∈ fs ++ Φ, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
+      ∀ p ∈ fs ++ Φ, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
   obtain ⟨ws, hws, h⟩ := h
   refine ⟨ws, hws, fun p hp => ?_⟩
   rcases List.mem_append.mp hp with hp | hp
@@ -94,12 +94,12 @@ theorem VClaims.facts_append {B C Δ Ξ} {fs Φ : List Pred}
 section NarrowWith
 variable {Γ Δ : Ctx} {Φ Ξ : List Pred} {ws : List VClaim}
   (ht : TransportCore (SubstEnv.valuesOnly (fun i => some (.var i))) Γ Φ Δ Ξ)
-  (hf : ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p)
+  (hf : ∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p)
 include ht hf
 
 omit ht in
 private theorem narrow_facts {vs : List VClaim} :
-    ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ ++ ws)).closedPart Δ.sortTable
+    ∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ ++ ws)).closedPart Δ.sortTable
       (Δ.facts ++ Ξ) (predBind (SubstEnv.valuesOnly (fun i => some (.var i))).values p) := by
   intro p hp
   simp only [SubstEnv.valuesOnly, predBind_id]
@@ -113,18 +113,18 @@ private theorem narrow_scope (vs : List VClaim) :
 
 /-- 狭めの像の部分型: 元の列 `vs` の範囲の部分型を、行き先の列 `vs ++ Ctx.vclaimsFrom 0 Γ ++ ws` の範囲へ移す。
 元の文脈の事実は、行き先で正当化した主張の列 `ws` の範囲の照会で受ける。 -/
-theorem Ty.LeQ.narrowWith {vs : List VClaim} {a b : Ty} (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b) :
-    Ty.LeQ P [] (Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ ++ ws)) Δ Ξ a b := by
+theorem Ty.LeQ.narrowWith {vs : List VClaim} {a b : Ty} (hl : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b) :
+    Ty.LeQ P P.logic (Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ ++ ws)) Δ Ξ a b := by
   have hl' := hl.rawBindWith (SubstEnv.valuesOnly (fun i => some (.var i))) ht (narrow_facts hf)
     (narrow_scope vs)
-  change Ty.LeQ P [] _ Δ Ξ (renameTy id _) (renameTy id _) at hl'
+  change Ty.LeQ P P.logic _ Δ Ξ (renameTy id _) (renameTy id _) at hl'
   simp only [renameTy_id] at hl'
   exact hl'
 
 /-- 狭めの像の照会: 元の列 `vs` の範囲の閉じた部分の照会を、行き先の列の範囲へ移す。 -/
 theorem Entails.narrowWith {vs : List VClaim} {p : Pred}
-    (h : Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] (Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ ++ ws)).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
+    (h : Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails P.logic (Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ ++ ws)).closedPart Δ.sortTable (Δ.facts ++ Ξ) p := by
   have h' := ((h.rawBindClosed _ ht.allSigs ht.values.sortPreserving).mono_scopeLe (narrow_scope (P := P) (Γ := Γ) (Δ := Δ) (ws := ws) vs)).cut
     (fun q hq => by obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq; exact narrow_facts hf r hr)
   simpa only [SubstEnv.valuesOnly, predBind_id] using h'

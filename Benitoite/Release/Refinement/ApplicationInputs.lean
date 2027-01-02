@@ -15,9 +15,9 @@ example {P B Ψ Q C Γ Φ t u ws a e}
     (h : TelClosure P [] .empty Γ Φ t u)
     (args : HasTypeTelArgsQ P B Ψ Q C Γ Φ ws u a e) :
     ∃ b f, HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t b f ∧
-      Ty.LeQ P [] .empty Γ Φ b a ∧ Eff.Covers Γ Φ e f := by
-  obtain ⟨b,f,hargs,⟨_,_,le⟩,cov⟩ := TelClosure.apply hΓ ht (.ofClosure h) args
-  exact ⟨b,f,hargs,le.stripScope_nil,cov⟩
+      Ty.ScopedLe P B C Γ Φ b a ∧ Eff.Covers Γ Φ e f := by
+  obtain ⟨b,f,hargs,le,cov⟩ := TelClosure.apply hΓ ht (.ofClosure h) args
+  exact ⟨b,f,hargs,le,cov⟩
 
 private theorem empty_regular (P : Program) : CaptureContextRegular P [] [] := by
   constructor
@@ -38,9 +38,9 @@ example {P B Ψ Q C Γ Φ R T E L f ws}
     (typed : HasTypeCQ P B Ψ Q C Γ Φ R (.app f ws) T E L) :
     ∃ t r e, HasTypeVQ P B Ψ Q C Γ Φ f (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Q C Γ Φ ws t r e ∧
-      Ty.LeQ P [] .empty Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
-  obtain ⟨t,r,e,hf,hargs,⟨_,_,le⟩,cov⟩ := typed.app_tel rfl hw hs hd reg.capture_context
-  exact ⟨t,r,e,hf,hargs,le.stripScope_nil,cov⟩
+      Ty.ScopedLe P B C Γ Φ r T ∧ Eff.Covers Γ Φ E e := by
+  obtain ⟨t,r,e,hf,hargs,le,cov⟩ := typed.app_tel rfl hw hs hd reg.capture_context
+  exact ⟨t,r,e,hf,hargs,le,cov⟩
 
 /-- 同じ実ストアの形成を使い、runの閉じた呼出しを共通の依存列へ移す。 -/
 theorem StateTyE.app_inputs {P B σ Eb q k μ f ws}

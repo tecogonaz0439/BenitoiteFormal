@@ -37,7 +37,7 @@ theorem VClaims.Justified.append {P B C Γ Φ} {vs ws : List VClaim}
 theorem Ctx.Derives.collect {P B store Q C Δ Ξ} {f : Pred → Pred} :
     ∀ {ps : List Pred}, (∀ p ∈ ps, Ctx.Derives P B store Q C Δ Ξ (f p)) →
       ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
-        ∀ p ∈ ps, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (f p)
+        ∀ p ∈ ps, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (f p)
   | [], _ => ⟨[], ⟨nofun, .nil⟩, nofun⟩
   | p :: ps, h => by
     obtain ⟨vs, hvs, hp⟩ := h p (.head _)

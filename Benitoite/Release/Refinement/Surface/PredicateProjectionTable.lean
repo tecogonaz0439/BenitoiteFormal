@@ -299,7 +299,7 @@ theorem core {externals : List (ExternalKey × ExternalDecl)} {P : Refinement.Pr
     (valid : rows.Valid P) (formed : P.WellFormed) :
     (builtins T rows).CoreAssumptions P ∧ (builtins T rows).TargetAgreement P :=
   StandardModel.completion_core (names rows) externals (names_wf valid) P T
-    (assumed rows) included (completion T valid formed)
+    (assumed rows) included formed.logic (completion T valid formed)
 
 end
 end Benitoite.Release.Refinement.Surface.PredicateProjection.Table

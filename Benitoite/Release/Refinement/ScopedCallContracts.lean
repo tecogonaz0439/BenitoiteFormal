@@ -70,11 +70,11 @@ example {P B Ψ b sg ts es rs ws a e k p σ}
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) a₀ e₀ ∧
       BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.ScopedLe P B [] [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧ sg.shapeAt ws = .single k p := by
-  obtain ⟨a₀,e₀,r,t,h1,h2,⟨_,_,le⟩,h3⟩ := single_inputs args.admissible args.ranges args.signature .refl
+  obtain ⟨a₀,e₀,r,t,h1,h2,le,h3⟩ := single_inputs args.admissible args.ranges args.signature .refl
     args.arguments args.ground sh shape sc.namesWF had
-  exact ⟨a₀,e₀,r,t,h1,h2,le.stripScope_nil,h3⟩
+  exact ⟨a₀,e₀,r,t,h1,h2,le,h3⟩
 
 /-- 要求の二経路にも、元の署名から同じ実引数列で到達する。 -/
 example {P B Ψ b sg ts es rs ws a e p σ A}
@@ -85,15 +85,15 @@ example {P B Ψ b sg ts es rs ws a e p σ A}
     ∃ a₀ e₀ r w target req,
       HasTypeTelArgsQ P B Ψ Qempty [] [] [] ws
         (instantiatedTel (Tel.instR rs sg.tel) ts es) a₀ e₀ ∧
-      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+      Ty.ScopedLe P B [] [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
       ws[p]? = some w ∧ sg.shapeAt ws = .single .endpoint p ∧
       (w = .checkedRequest target req ∨
         ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
       ModelHttp.valueRun [w] = .val req ∧ HasTypeV P B Ψ [] [] [] req A.norm ∧
       groundVal req = true ∧ req.reqTarget = some target ∧ r.Mem σ .endpoint target := by
-  obtain ⟨a₀,e₀,r,w,target,req,h1,⟨_,_,le⟩,h2⟩ := request_inputs args.admissible args.ranges args.signature
+  obtain ⟨a₀,e₀,r,w,target,req,h1,le,h2⟩ := request_inputs args.admissible args.ranges args.signature
     .refl args.arguments args.ground sh shape sc.namesWF had content
-  exact ⟨a₀,e₀,r,w,target,req,h1,le.stripScope_nil,h2⟩
+  exact ⟨a₀,e₀,r,w,target,req,h1,le,h2⟩
 
 /-- 比較不能な入力範囲の間には、scoped の部分型による拡大はない。 -/
 example {P Γ Φ o k r s} (incomparable : ¬ s.Covers r) :

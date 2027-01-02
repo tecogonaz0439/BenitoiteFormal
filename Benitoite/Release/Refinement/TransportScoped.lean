@@ -14,7 +14,7 @@ structure TransportScoped (P : Program) (B : Builtins) (C : TypeCtx) (θ : Subst
     (Γ : Ctx) (Φ : List Pred) (Δ : Ctx) (Ξ : List Pred) : Prop where
   core : TransportCore θ Γ Φ Δ Ξ
   facts : ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
-    ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values p)
+    ∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values p)
 
 namespace TransportScoped
 variable {P : Program} {B : Builtins} {C : TypeCtx} {θ : SubstEnv} {Γ Δ : Ctx} {Φ Ξ : List Pred}

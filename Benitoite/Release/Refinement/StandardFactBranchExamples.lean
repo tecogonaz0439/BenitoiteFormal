@@ -100,12 +100,13 @@ theorem false_if_typing (P : Program) (B : Builtins) (Ψ : StoreTy) :
   .C_If (.V_Var rfl (by intro b t e h; cases h)) rfl (false_constant P B Ψ _) (false_fact_typing P B Ψ)
 
 /-- Not を供給する前提がない同じ本体は、同じ篩の結果型にはできない。 -/
-theorem false_body_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem false_body_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
     ¬ HasTypeCQ P B Ψ Qempty [] booleanContext [] none falseBody falseType Eff.empty [] := by
   intro h
   have he := (h.ret_value rfl).facts (t := .var 0) rfl notTrue (by
     simp [falseType,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts,notTrue])
   obtain ⟨_, _, he⟩ := he
+  rw [hlogic] at he
   have bad := he.sound_sorted (ι := SymbolModel.empty) (fun _ => some (.boolean true))
     (ObservationEnvModel.wellSorted_of_check (by decide)) (by
     intro p hp
@@ -130,8 +131,8 @@ theorem false_if_selected {P B Ψ cap} (hc : CaptureOk P B Ψ none booleanContex
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     HasTypeCQ P B Ψ Qempty [] booleanContext [boolCond (.var 0) false]
       none falseBody falseType Eff.empty [] := false_fact_typing P B Ψ
-example (P : Program) (B : Builtins) (Ψ : StoreTy) :
-    ¬ HasTypeCQ P B Ψ Qempty [] booleanContext [] none falseBody falseType Eff.empty [] := false_body_rejected P B Ψ
+example (P : Program) (B : Builtins) (Ψ : StoreTy) (hlogic : P.logic = []) :
+    ¬ HasTypeCQ P B Ψ Qempty [] booleanContext [] none falseBody falseType Eff.empty [] := false_body_rejected P B Ψ hlogic
 example {P B Ψ cap} (hc : CaptureOk P B Ψ none booleanContext [] cap)
     (selected : closeVal cap (.var 0) = .const (.boolean false)) :
     ClosureTy P B Ψ [] none (.mk cap falseBody) (cap.closeTy falseType) (cap.closeEff Eff.empty) := by

@@ -4691,8 +4691,8 @@ theorem prepareCanonical_completed_sound {input b s operators p}
   have completion := CompletionAgreement.catalogCompletion basis.assumed basis.rows basis.data
     basis.catalogFormation formed delta reply responses
   obtain ⟨core, targets⟩ := StandardModel.completion_core L p.materials.program.externals names P basis.data
-    A includes completion
-  have stateful := StandardModel.completion_stateful_core names basis.data includes completion rfl rfl rfl responses
+    A includes formed.logic completion
+  have stateful := StandardModel.completion_stateful_core names basis.data includes formed.logic completion rfl rfl rfl responses
   exact ⟨core, targets, fun σ => program_guarantees formed typed effects stateful.1 σ⟩
 
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface in
@@ -4718,7 +4718,7 @@ theorem checkCanonical_complete_sound {input b s operators entry}
   have completion := CompletionAgreement.catalogCompletion basis.assumed basis.rows basis.data
     basis.catalogFormation formed delta reply responses
   obtain ⟨core, targets⟩ := StandardModel.completion_core L p.materials.program.externals names P basis.data
-    A includes completion
+    A includes formed.logic completion
   exact ⟨formed, typed, effects, core, targets, acceptedEntry⟩
 
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface in
@@ -4742,7 +4742,7 @@ theorem checkCanonical_resource_sound {input b s operators entry}
   have names := CompletionAgreement.completeStatic_wf basis.assumed basis.valid.2
   have completion := CompletionAgreement.catalogCompletion basis.assumed basis.rows basis.data
     basis.catalogFormation formed delta reply responses
-  have core := StandardModel.completion_stateful_core names basis.data includes completion rfl rfl rfl responses
+  have core := StandardModel.completion_stateful_core names basis.data includes formed.logic completion rfl rfl rfl responses
   exact program_guarantees formed typed effects core.1 σ
 
 open Benitoite.Release.Refinement Benitoite.Release.Refinement.Surface in
@@ -4775,7 +4775,7 @@ theorem checkCanonical_pure_response {input b s operators entry}
   have completion := CompletionAgreement.catalogCompletion basis.assumed basis.rows basis.data
     basis.catalogFormation formed delta reply parent
   have env : StandardModel.RowEnv P B :=
-    StandardModel.RowEnv.ofAgree names basis.data includes (StandardModel.complete_agree L basis.data A)
+    StandardModel.RowEnv.ofAgree names basis.data includes formed.logic (StandardModel.complete_agree L basis.data A)
   have same := CompletionAgreement.catalog_without_row basis.assumed basis.rows basis.data delta reply absent
   have response := CompletionAgreement.catalog_pure_response basis.assumed basis.rows basis.data basis.valid.2
     delta reply completion responses env core (same.1 ▸ found) kind typed related avoid
@@ -4808,7 +4808,7 @@ theorem checkCanonical_io_responses {input b s operators entry}
   have names := CompletionAgreement.completeStatic_wf basis.assumed basis.valid.2
   have completion := CompletionAgreement.catalogCompletion basis.assumed basis.rows basis.data
     basis.catalogFormation formed delta reply parent
-  exact ⟨(StandardModel.completion_stateful_core names basis.data includes completion rfl rfl rfl parent).1,
+  exact ⟨(StandardModel.completion_stateful_core names basis.data includes formed.logic completion rfl rfl rfl parent).1,
     completeResponses_namesPreserved basis.data A rfl rfl contract.toNamedCompletedResponseContract,
     completeResponses_ioRespectsResolution basis.data A rfl rfl contract⟩
 

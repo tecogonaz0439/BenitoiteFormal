@@ -121,14 +121,14 @@ mutual
         Ty.WF 0 C.length Γ.length a → Ty.Sorted Γ a → Ty.Declared P C Γ a →
         HasTypeVQ P B Ψ Q C Γ Φ (.list vs) (.list a)
     | V_Sub {Ψ Q C Γ Φ v a b vs} : HasTypeVQ P B Ψ Q C Γ Φ v a →
-        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
         (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
         HasTypeVQ P B Ψ Q C Γ Φ v b
     | V_Normal {Ψ Q C Γ Φ v a} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         HasTypeVQ P B Ψ Q C Γ Φ v a.norm
     | V_Refine {Ψ Q C Γ Φ v a t p sort vs} : HasTypeVQ P B Ψ Q C Γ Φ v a →
         Ty.HasSort a sort → v.toTerm? = some t → Pred.Sorted Γ (some a) p →
-        Pred.WF (Γ.length+1) p → Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+        Pred.WF (Γ.length+1) p → Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
         Ty.Declared P C Γ a → Pred.Declared P C Γ (some a) p →
         (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
         HasTypeVQ P B Ψ Q C Γ Φ v (.refined a p)
@@ -256,7 +256,7 @@ mutual
         HasTypeCQ P B Ψ Q C Γ Φ R (.checkAt kind name shape bases pattern input index)
           (.data shape.owner [.scoped name kind index, shape.errorType]) Eff.empty Δ
     | C_Sub {Ψ Q C Γ Φ Δ R m a b ε ε' vs} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
-        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Eff.Covers Γ Φ ε' ε → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b → Eff.Covers Γ Φ ε' ε → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
         (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs →
         HasTypeCQ P B Ψ Q C Γ Φ R m b ε' Δ
     | C_Eff {Ψ Q C Γ Φ Δ R m a ε ε'} : HasTypeCQ P B Ψ Q C Γ Φ R m a ε Δ →
@@ -291,7 +291,7 @@ mutual
         (∀ p ∈ Φ, p.WF Γ.length ∧ Pred.Sorted Γ none p ∧ Pred.Declared P [] Γ none p) →
         (∀ ov ∈ cap.values, ∀ v, ov = some v → v.Ground) →
         (∀ i a, Γ[i]? = some (some a) → ImageOk P B Ψ Qempty [] [] [] R cap.env i a) →
-        (∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p)) →
+        (∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p)) →
         (∀ x ∈ vs, ObsTyped P B [] [] [] x.t x.d) → VClaims.SubOk P [] [] vs →
         CaptureOk P B Ψ R Γ Φ cap
 
@@ -449,12 +449,12 @@ mutual
     | O_AtError {C Γ Φ} {shape : ResultShape} {detail : AtError} : shape.Declared P →
         ObsTyped P B C Γ Φ (.dataValue "Scope.ScopeError.At" [some detail.publicTree.toTerm]) shape.errorType
     | O_Sub {C Γ Φ t a b vs} : ObsTyped P B C Γ Φ t a →
-        Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
+        Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b → Ty.WF 0 C.length Γ.length b → Ty.Sorted Γ b → Ty.Declared P C Γ b →
         (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs → ObsTyped P B C Γ Φ t b
     | O_Normal {C Γ Φ t a} : ObsTyped P B C Γ Φ t a → ObsTyped P B C Γ Φ t a.norm
     | O_Refine {C Γ Φ t a p sort vs} : ObsTyped P B C Γ Φ t a →
         Ty.HasSort a sort → Pred.Sorted Γ (some a) p →
-        Pred.WF (Γ.length+1) p → Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
+        Pred.WF (Γ.length+1) p → Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) (p.open t) →
         Ty.Declared P C Γ a → Pred.Declared P C Γ (some a) p →
         (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) → VClaims.SubOk P Γ Φ vs → ObsTyped P B C Γ Φ t (.refined a p)
 

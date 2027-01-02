@@ -47,12 +47,12 @@ mutual
     | .V_Super h0 h1 h2 h3 => exact .V_Super (h0.ofExtends h hf hwf) (h.classes _ _ h1) h2 (h3.ofExtends h)
     | .V_List h0 h1 h2 h3 => exact .V_List (h0.ofExtends h hf hwf) h1 h2 (h3.ofExtends h)
     | .V_Sub h0 h1 h2 h3 h4 hvs hsub =>
-      exact .V_Sub (h0.ofExtends h hf hwf) ((h1.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3
+      exact .V_Sub (h0.ofExtends h hf hwf) (((h1.ofExtends h).mono_logic h.logic).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3
         (h4.ofExtends h) (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
     | .V_Normal h0 => exact .V_Normal (h0.ofExtends h hf hwf)
     | .V_Refine h0 h1 h2 h3 h4 h5 h6 h7 hvs hsub =>
       exact .V_Refine (h0.ofExtends h hf hwf) h1 h2 h3 h4
-        (h5.mono_scopeLe (Ctx.scope_ofExtends_le h _ _).closedPart) (h6.ofExtends h) (h7.ofExtends h)
+        ((h5.mono_logic h.logic).mono_scopeLe (Ctx.scope_ofExtends_le h _ _).closedPart) (h6.ofExtends h) (h7.ofExtends h)
         (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
   theorem HasTypeVsQ.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ Q C Γ Φ vs as} (typed : HasTypeVsQ P B Ψ Q C Γ Φ vs as) :
@@ -98,7 +98,7 @@ mutual
     | .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5 => exact .C_IssuePathBases b sg h0 h1 h2 h3 h4 h5
     | .C_CheckAt h0 => exact .C_CheckAt (h0.ofExtends h hf hwf)
     | .C_Sub h0 h1 h2 h3 h4 h5 hvs hsub =>
-      exact .C_Sub (h0.ofExtends h hf hwf) ((h1.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3 h4
+      exact .C_Sub (h0.ofExtends h hf hwf) (((h1.ofExtends h).mono_logic h.logic).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3 h4
         (h5.ofExtends h) (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
     | .C_Eff h0 h1 => exact .C_Eff (h0.ofExtends h hf hwf) h1
   theorem HasTypeTelArgsQ.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
@@ -120,7 +120,7 @@ mutual
       exact .mk h0 h1 h2 (fun i a hi => ⟨(h3 i a hi).1, (h3 i a hi).2.ofExtends h⟩)
         (fun p hp => ⟨(h4 p hp).1, (h4 p hp).2.1, (h4 p hp).2.2.ofExtends h⟩) h5
         (fun i a hi => (h6 i a hi).ofExtends h hf hwf)
-        (fun p hp => (h7 p hp).mono_scopeLe (Ctx.scope_ofExtends_le h [] _).closedPart)
+        (fun p hp => ((h7 p hp).mono_logic h.logic).mono_scopeLe (Ctx.scope_ofExtends_le h [] _).closedPart)
         (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
   theorem DependentClosureTy.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {Ψ body t} (typed : DependentClosureTy P B Ψ body t) :
@@ -192,12 +192,12 @@ mutual
     | .O_CheckedAt h0 hrwf => exact .O_CheckedAt (h0.ofExtends h hf hwf) hrwf
     | .O_AtError h0 => exact .O_AtError (h0.ofExtends h)
     | .O_Sub h0 h1 h2 h3 h4 hvs hsub =>
-      exact .O_Sub (h0.ofExtends h hf hwf) ((h1.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3
+      exact .O_Sub (h0.ofExtends h hf hwf) (((h1.ofExtends h).mono_logic h.logic).mono_scope (Ctx.scope_ofExtends_le h _ _)) h2 h3
         (h4.ofExtends h) (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
     | .O_Normal h0 => exact .O_Normal (h0.ofExtends h hf hwf)
     | .O_Refine h0 h1 h2 h3 h4 h5 h6 hvs hsub =>
       exact .O_Refine (h0.ofExtends h hf hwf) h1 h2 h3
-        (h4.mono_scopeLe (Ctx.scope_ofExtends_le h _ _).closedPart) (h5.ofExtends h) (h6.ofExtends h)
+        ((h4.mono_logic h.logic).mono_scopeLe (Ctx.scope_ofExtends_le h _ _).closedPart) (h5.ofExtends h) (h6.ofExtends h)
         (fun x hx => (hvs x hx).ofExtends h hf hwf) (hsub.ofExtends h)
   theorem ObsSlots.ofExtends {B : Builtins} (h : P.Extends P') (hf : Program.FreshEffects P P' B)
       (hwf : P.WellFormed) {C Γ Φ ss as} (typed : ObsSlots P B C Γ Φ ss as) : ObsSlots P' B C Γ Φ ss as := by

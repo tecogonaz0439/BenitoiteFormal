@@ -92,12 +92,12 @@ theorem closed_integer8_upper :
 
 theorem closed_integer8_meaning :
     ValueMeaning P (fun _ => none) upperType (.const (.integer8 127)) :=
-  typed_value_meaning_closed valid closed_integer8_upper
+  typed_value_meaning_closed valid rfl closed_integer8_upper
 
 theorem closed_integer8_carrier (η : ObservationEnvModel) :
     ∀ p ∈ upperType.carrierFacts,
       p.interpret ι (selfModel η (.const (.integer8 127))) = true :=
-  TypedMeaning.carrierFacts_meaning_closed closed_integer8_upper η
+  TypedMeaning.carrierFacts_meaning_closed rfl closed_integer8_upper η
 
 theorem raw_1000_not_meaning (P : Program) (η : ObservationEnvModel) :
     ¬ ValueMeaning P η (.base .integer8) (.const (.integer8 1000)) := by
@@ -113,7 +113,7 @@ theorem raw_1000_not_meaning (P : Program) (η : ObservationEnvModel) :
 theorem no_typed_1000 :
     ¬ HasTypeVQ P B StoreTy.empty Qempty [] [] [] (.const (.integer8 1000)) (.base .integer8) := by
   intro h
-  exact raw_1000_not_meaning P (fun _ => none) (typed_value_meaning_closed valid h)
+  exact raw_1000_not_meaning P (fun _ => none) (typed_value_meaning_closed valid rfl h)
 
 -- Decimalの実定数を同じ表で捕捉し、最後の事実の欄に型域を供給する。
 theorem captured_decimal : CaptureOk P B StoreTy.empty none

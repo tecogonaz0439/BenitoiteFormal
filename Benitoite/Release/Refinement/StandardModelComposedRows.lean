@@ -68,7 +68,7 @@ end
 /-- 合成済みの名前で、宣言の一覧で作った合成表と一致する表の行の環境。 -/
 @[instance_reducible]
 def RowEnv.ofAgree {L : NameLists} (hL : L.WF) {externals} {P : Program} (T : DataTable P) {B : Builtins}
-    (hI : Includes externals P) (agree : Builtins.ComposedAgree L T.base B) : RowEnv P B where
+    (hI : Includes externals P) (hlogic : P.logic = []) (agree : Builtins.ComposedAgree L T.base B) : RowEnv P B where
   sig row := by
     have hm : row.name ∈ L.composed := hL.composedAll _ (by simp [baseBuiltins, signature, primitive_lookup])
     rw [agree.sig _ hm, agree.sat]
@@ -101,6 +101,7 @@ def RowEnv.ofAgree {L : NameLists} (hL : L.WF) {externals} {P : Program} (T : Da
   mapSet := MapSetDeclarations.ofExtends hI.extends_ (map_set_declarations externals)
   keys := T.table agree.sat
   valid := T.valid
+  logic := hlogic
   keyDelta row := by
     have hm : row.name ∈ L.composed := hL.composedAll _ (by simp [baseBuiltins, signature, primitive_lookup])
     rw [agree.delta _ hm]
@@ -170,8 +171,8 @@ private theorem deltaWith_rangesClosed (cs : List ConName) (row : Primitive) :
 /-- 合成済みの名前の行の条件。 -/
 theorem composed_rows (L : NameLists) (externals : List (ExternalKey × ExternalDecl)) :
     ComposedRowsStatement L externals := by
-  intro hL P T B hI agree
-  haveI env : RowEnv P B := RowEnv.ofAgree hL T hI agree
+  intro hL P T B hI hlogic agree
+  haveI env : RowEnv P B := RowEnv.ofAgree hL T hI hlogic agree
   have hsat : B.sat = ModelConstraints.sat
       (Benitoite.Release.dataSummaries (T.declarations.map DataDecl.summaryInput)) := agree.sat
   have base := core (externals := [])
@@ -390,14 +391,14 @@ private theorem resourceKind_of_name {o} (name : o ∈ resourceNames) :
 /-- 合成側の既存の証明と、同じ完成表に対する仮定側の応答の契約から状態付きの信頼条件を得る。
 追加する δ の行には従前の行の証明を使える。IO・資源操作・解放は標準の名前の一覧を使う。 -/
 theorem completion_stateful_core {L : NameLists} (hL : L.WF) {externals P} (T : DataTable P)
-    {A : AssumedTable} (hI : Includes externals P) (hc : Completion L T A)
+    {A : AssumedTable} (hI : Includes externals P) (hlogic : P.logic = []) (hc : Completion L T A)
     (ioNames_eq : L.io = ioNames) (stateNames_eq : L.state = stateNames)
     (resourceNames_eq : L.resources = resourceNames) {reply : Builtins.StatefulResponses}
     (responses : CompletedResponseContract P (complete L T A) reply) :
     Builtins.StatefulCoreAssumptions P (complete L T A) (completeResponses L T A reply) ∧
       Builtins.TargetAgreement P (complete L T A) := by
   let B := complete L T A
-  obtain ⟨core, targets⟩ := completion_core L externals hL P T A hI hc
+  obtain ⟨core, targets⟩ := completion_core L externals hL P T A hI hlogic hc
   have disjoint {b} (name : b ∈ L.io ∨ b ∈ L.state) : b ∉ L.composed :=
     fun hm => hL.disjoint b hm (by simp only [NameLists.assumed, List.mem_append, or_assoc]; exact Or.inr name)
   have assumedSig {b s} (name : b ∈ L.assumed) (notComposed : b ∉ L.composed)
@@ -513,8 +514,8 @@ theorem completion_stateful_core {L : NameLists} (hL : L.WF) {externals P} (T : 
 /-- 合成済みの名前で一致する表の、本体の型付けの環境。 -/
 @[instance_reducible]
 def BodyEnv.ofAgree {L : NameLists} (hL : L.WF) {externals} {P : Program} (T : DataTable P) {B : Builtins}
-    (hI : Includes externals P) (agree : Builtins.ComposedAgree L T.base B) : BodyEnv externals P B where
-  toRowEnv := RowEnv.ofAgree hL T hI agree
+    (hI : Includes externals P) (hlogic : P.logic = []) (agree : Builtins.ComposedAgree L T.base B) : BodyEnv externals P B where
+  toRowEnv := RowEnv.ofAgree hL T hI hlogic agree
   extends_ := hI.extends_
 
 /-- 合成プログラムを含む利用者のプログラムは、追加した宣言が義務を満たせば、宣言の一覧で作った合成表と合成済みの
@@ -522,7 +523,7 @@ def BodyEnv.ofAgree {L : NameLists} (hL : L.WF) {externals} {P : Program} (T : D
 theorem included_typed {L : NameLists} (hL : L.WF) {externals} {P : Program} (T : DataTable P) {B : Builtins}
     (hI : Includes externals P) (agree : Builtins.ComposedAgree L T.base B) (hw : P.ExternalWF)
     (hadd : Program.Additions (program externals) P B) : P.WellTyped B := by
-  haveI := BodyEnv.ofAgree hL T hI agree
+  haveI := BodyEnv.ofAgree hL T hI hadd.logic agree
   refine ⟨T.valid, hw, fun f d hd => ?_, fun i id hi => ?_⟩
   · cases hp : (program externals).defs f with
     | none => exact (hadd.defs f d hp hd).1
@@ -626,7 +627,7 @@ example (externals : List (ExternalKey × ExternalDecl)) (hw : (program external
 /-- 合成済みの名前の行の条件を合成表自身へ当てる（合成プログラムの宣言の一覧で作った表）。 -/
 example (externals : List (ExternalKey × ExternalDecl)) :
     Builtins.RowConditions (· ∈ nameLists.composed) (program externals) (builtins (program externals)) :=
-  composed_rows nameLists externals nameLists_wf _ (dataTable externals) _ (Includes.refl externals)
+  composed_rows nameLists externals nameLists_wf _ (dataTable externals) _ (Includes.refl externals) rfl
     (builtins_agree externals)
 
 end

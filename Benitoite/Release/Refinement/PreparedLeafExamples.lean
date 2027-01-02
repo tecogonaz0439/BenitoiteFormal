@@ -209,7 +209,7 @@ theorem arguments_only_rejected :
     Term.References, Term.VarsIn, Ctx.Readable]
 
 -- 同じ非空の型付けから得た照合成功を、既存の長さの関係へ渡す。
-example {P B Ψ T vs t n} (valid : P.VarianceValid)
+example {P B Ψ T vs t n} (valid : P.VarianceValid) (hlogic : P.logic = [])
     (hv : HasTypeVQ P B Ψ Benitoite.Release.Qempty [] [] [] (.list vs) (.list T)) (ht : (Val.list vs).toTerm? = some t)
     (ha : Ty.Annotation P [] [] (.list T))
     (hp : nonemptyPredicate.Sorted [] (some (.list T)))
@@ -220,7 +220,7 @@ example {P B Ψ T vs t n} (valid : P.VarianceValid)
       ∃ v rest ws, vs = v :: rest ∧ ws = [v,.list rest] ∧ vs.length = rest.length + 1 := by
   obtain ⟨typed, exhaustive⟩ := nonempty_from_length hv ht ha hp hd eq pos
   refine ⟨typed, ?_⟩
-  obtain ⟨pat, member, matched⟩ := exhaustive (.list vs) (inhabits_of_typed valid typed)
+  obtain ⟨pat, member, matched⟩ := exhaustive (.list vs) (inhabits_of_typed valid hlogic typed)
   cases List.mem_singleton.mp member
   obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.mp matched
   obtain ⟨v, rest, he, hw, hl⟩ := pattern_length_relation vs ws hws

@@ -142,7 +142,7 @@ theorem legacy_surface_guarantees {p : Program} {q : Check.Input}
     (hc : StandardModel.Completion L T A)
     (hwf : p.WellFormed) (hchecked : CheckTables.CheckedUnder p q) (σ : PathEnv) :
     LegacyProgramGuarantees (linkProgram (StandardModel.program externals) q.opPrim p) (StandardModel.complete L T A) σ := by
-  have hcore := (StandardModel.completion_core L externals hL _ T A hI hc).1
+  have hcore := (StandardModel.completion_core L externals hL _ T A hI hwf.types.logic hc).1
   have hadd := link_additions _ hwf hchecked hR (hB ▸ hcore.values)
   exact StandardModel.included_legacy_guarantees hL T hI hc hR.externalWF (hB ▸ hadd) σ
 
@@ -262,7 +262,7 @@ theorem surface_guarantees {p : Program} {q : Check.Input}
     (hwf : p.WellFormed) (hchecked : CheckTables.CheckedUnder p q) (σ : PathEnv) :
     ProgramGuarantees (linkProgram (StandardModel.program externals) q.opPrim p)
       (StandardModel.complete L T A) σ (StandardModel.completeResponses L T A reply) := by
-  have core := (StandardModel.completion_core L externals hL _ T A hI hc).1
+  have core := (StandardModel.completion_core L externals hL _ T A hI hwf.types.logic hc).1
   have additions := link_additions _ hwf hchecked hR (hB ▸ core.values)
   exact StandardModel.included_guarantees hL T hI hc ioNames stateNames resourceNames
     responses hR.externalWF (hB ▸ additions) σ

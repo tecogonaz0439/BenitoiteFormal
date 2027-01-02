@@ -67,7 +67,7 @@ theorem Ctx.scope_extend_withSelf_bind_le {P : Program} {Γ : Ctx} {vs W : List 
 /-- 列の前に足す要素を、後ろの列の範囲で正当化すれば、部分型の条件が保たれる。 -/
 theorem VClaims.SubOk.prepend {P : Program} {Γ : Ctx} {Φ : List Pred} {ys : List VClaim}
     (hy : VClaims.SubOk P Γ Φ ys) :
-    ∀ {xs : List VClaim}, (∀ x ∈ xs, Ty.LeQ P [] (Ctx.scope P Γ ys) Γ Φ x.d x.c) → VClaims.SubOk P Γ Φ (xs ++ ys)
+    ∀ {xs : List VClaim}, (∀ x ∈ xs, Ty.LeQ P P.logic (Ctx.scope P Γ ys) Γ Φ x.d x.c) → VClaims.SubOk P Γ Φ (xs ++ ys)
   | [], _ => hy
   | _ :: _, h =>
     .cons ((h _ (.head _)).mono_scope (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ hz))
@@ -81,7 +81,7 @@ def VClaim.selfClaims (t : Term) (a : Ty) (cs : List Ty) : List VClaim :=
 積んだ列の範囲で導く。自己は項の候補 `o` に開く（`o` は値の項があればそれと等しい）。 -/
 theorem HasTypeVQ.sub_derives_at {P B store Q C Γ Φ v a₀ a} {vs : List VClaim} (o : Option Term)
     (ho : ∀ t, v.toTerm? = some t → o = some t) (hg : o.getD (.integer 0) = v.toTerm?.getD (.integer 0))
-    (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a₀ a)
+    (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a₀ a)
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs)
     (hrec : ∀ r ∈ a₀.assume, Ctx.Derives P B store Q C Γ Φ (r.openOptional o)) :
     ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.openOptional o) := by
@@ -143,15 +143,15 @@ theorem HasTypeVQ.sub_derives_at {P B store Q C Γ Φ v a₀ a} {vs : List VClai
   · exact (hwe r hr).mono_scopeLe
       (Ctx.scope_mono_claims fun _ hz => List.mem_append_right _ (List.mem_append_right _ hz)).closedPart
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hr
-    change Entails [] _ _ _ (s.lift.openOptional _)
+    change Entails P.logic _ _ _ (s.lift.openOptional _)
     simp only [Pred.openOptional, Pred.lift, predBind_comp]
-    change Entails [] _ _ _ (predBind (fun i => some (.var i)) s)
+    change Entails P.logic _ _ _ (predBind (fun i => some (.var i)) s)
     rw [predBind_id]
     exact .hyp hs
 
 /-- `HasTypeVQ.sub_derives_at` を、自己を値の項（無ければ既定の項）に開いて読む。 -/
 theorem HasTypeVQ.sub_derives {P B store Q C Γ Φ v a₀ a} {vs : List VClaim}
-    (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a₀ a)
+    (hv : HasTypeVQ P B store Q C Γ Φ v a₀) (hl : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a₀ a)
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs)
     (hrec : ∀ r ∈ a₀.assume, Ctx.Derives P B store Q C Γ Φ (r.open (v.toTerm?.getD (.integer 0)))) :
     ∀ p ∈ a.assume, Ctx.Derives P B store Q C Γ Φ (p.open (v.toTerm?.getD (.integer 0))) := by

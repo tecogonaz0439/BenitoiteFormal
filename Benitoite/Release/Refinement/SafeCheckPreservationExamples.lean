@@ -14,12 +14,12 @@ example :
   let T := Surface.MainExamples.data positiveExternals
   let I := Surface.MainExamples.includes positiveExternals
   have hc := ApplicationExamples.noAssumptions_completion nameLists_wf T
-  have hcore := (completion_core nameLists positiveExternals nameLists_wf _ T _ I hc).1
+  have hcore := (completion_core nameLists positiveExternals nameLists_wf _ T _ I rfl hc).1
   have hadd := Surface.link_additions _ (Surface.MainExamples.wellFormed _ positive_wf)
     (Surface.MainExamples.checked positiveExternals)
     (Surface.link_realizes _ (Surface.MainExamples.wellFormed _ positive_wf) closedView) hcore.values
   have premise := included_premises nameLists_wf T I hc (I.externalWF positive_wf) hadd
-  have env := RowEnv.ofAgree nameLists_wf T I (complete_agree nameLists T ApplicationExamples.noAssumptions)
+  have env := RowEnv.ofAgree nameLists_wf T I rfl (complete_agree nameLists T ApplicationExamples.noAssumptions)
   exact program_preservation premise.1 premise.2.1 env.check (Agreement.complete nameLists_wf T _).signature
 
 /-- let の中の成功した検査を含む計算も、同じ完成した表で同じ型と効果を持つ。 -/
@@ -30,7 +30,7 @@ example :
       (erase checkedBody) (.base .unit) Eff.empty [] := by
   let T := Surface.MainExamples.data positiveExternals
   let I := Surface.MainExamples.includes positiveExternals
-  have env := RowEnv.ofAgree nameLists_wf T I (complete_agree nameLists T ApplicationExamples.noAssumptions)
+  have env := RowEnv.ofAgree nameLists_wf T I rfl (complete_agree nameLists T ApplicationExamples.noAssumptions)
   have ann : Ty.Annotation (Surface.MainExamples.linked positiveExternals) [] [] nonnegative := by
     constructor
     · exact successfulSite.expectedWF

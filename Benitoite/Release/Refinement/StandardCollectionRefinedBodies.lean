@@ -632,7 +632,7 @@ theorem concrete_response {Ψ name sg ts es rs ws r e}
   · exact StandardCollectionPrecision.map_response false table variance_valid declarations args
   · exact StandardCollectionPrecision.set_response true table variance_valid args
   · exact StandardCollectionPrecision.set_response false table variance_valid args
-  · exact StandardMapReplaceValues.response table variance_valid declarations args
+  · exact StandardMapReplaceValues.response table variance_valid rfl declarations args
 
 /-- 全十二署名の純粋応答を、実行の応答の仮定へ渡す読者。 -/
 theorem response_assumptions : builtins.ResponseAssumptions program := by

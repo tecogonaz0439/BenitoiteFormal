@@ -34,7 +34,7 @@ theorem projectedPlanned_root_ready {source rows P Q B σ effect api projection 
   | param annotation receiverTyped rest =>
     obtain ⟨leafType,path,scalar⟩ := valid.path
     have actualPath := path.substAt wellFormed 0 (types.map cap'.closeTy) []
-    obtain ⟨leaf,read,leafTyped⟩ := actualPath.select variance receiverTyped.V_Normal
+    obtain ⟨leaf,read,leafTyped⟩ := actualPath.select variance wellFormed.logic receiverTyped.V_Normal
     have scalarType : ((leafType.substAt 0 (types.map cap'.closeTy) []).norm).norm.core = .base projection.entry.input := by
       simpa only [Ty.norm_idem] using scalar_subst scalar (types.map cap'.closeTy)
     obtain ⟨constant,rfl,ok,tag⟩ := leafTyped.canonical_scalar scalarType

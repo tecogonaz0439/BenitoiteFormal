@@ -25,8 +25,8 @@ theorem Ctx.scope_normal_eq {P : Program} {Γ Δ : Ctx} (vs : List VClaim) :
 namespace AnnotationNormalizeTyping
 
 theorem NormalMap.le_scope {P : Program} {Γ Δ Φ a b} (h : NormalMap Γ Δ) {vs : List VClaim}
-    (ha : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b) :
-    Ty.LeQ P [] (Ctx.scope P Δ (vs.map VClaim.normD ++ (Ctx.vclaimsFrom 0 Γ).map VClaim.normD)) Δ Φ
+    (ha : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b) :
+    Ty.LeQ P P.logic (Ctx.scope P Δ (vs.map VClaim.normD ++ (Ctx.vclaimsFrom 0 Γ).map VClaim.normD)) Δ Φ
       a.norm b.norm := by
   rw [Ctx.scope_normal_eq]
   have hx := ha.rawBind (renEnv id) (h.transport Φ) (B := Ctx.scope P Δ (vs ++ Ctx.vclaimsFrom 0 Γ))
@@ -34,8 +34,8 @@ theorem NormalMap.le_scope {P : Program} {Γ Δ Φ a b} (h : NormalMap Γ Δ) {v
   simpa only [Ty.rawBind_id] using hx.norm
 
 theorem NormalMap.entails_scope {P : Program} {Γ Δ Φ p} (h : NormalMap Γ Δ) {vs : List VClaim}
-    (he : Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] (Ctx.scope P Δ (vs.map VClaim.normD ++ (Ctx.vclaimsFrom 0 Γ).map VClaim.normD)).closedPart
+    (he : Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails P.logic (Ctx.scope P Δ (vs.map VClaim.normD ++ (Ctx.vclaimsFrom 0 Γ).map VClaim.normD)).closedPart
       Δ.sortTable (Δ.facts ++ Φ) p := by
   rw [Ctx.scope_normal_eq]
   simpa only [h.eq.facts] using (he.refine h.eq.sortMap.sortTable).mono_scopeLe (Ctx.scope_closed_le (Δ := Δ) vs)

@@ -136,7 +136,7 @@ example {P B Ψ b sg ts es rs ws a e k p σ u f R}
     HasTypeCQ P B Ψ Qempty [] [] [] R (.app f ws) a e [] ∧
       ∃ a₀ e₀ r t,
         BuiltinArgs P B Ψ b sg (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-        Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
+        Ty.ScopedLe P B [] [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧
         (ws[p]?).bind Val.target? = some t ∧ r.Mem σ k t ∧
         sg.shapeAt ws = .single k p ∧
         (∃ out obs, B.ioResponse b (Ty.normTys ts) (es.map Eff.norm) ws out obs) ∧
@@ -144,9 +144,9 @@ example {P B Ψ b sg ts es rs ws a e k p σ u f R}
           obs = [t] ∧ Outcome.Typed P B Ψ out a₀ ∧ AdequateResult ws out ∧
           ∃ l, sg.opEff = some l ∧ ∀ target ∈ obs, Eff.Allows σ B.effKind e l target :=
   ⟨.C_DependentApp callback passed, by
-    obtain ⟨a₀,e₀,r,t,h1,⟨_,_,le⟩,h2⟩ := single_io conditions hs kind shape args.admissible args.ranges
+    obtain ⟨a₀,e₀,r,t,h1,le,h2⟩ := single_io conditions hs kind shape args.admissible args.ranges
       args.signature (.ofClosure relation) passed args.ground had
-    exact ⟨a₀,e₀,r,t,h1,le.stripScope_nil,h2⟩⟩
+    exact ⟨a₀,e₀,r,t,h1,le,h2⟩⟩
 
 /-- List 又は ADT の実際の欄と同じ IO 引数を接続する。 -/
 example {P B Ψ b sg ts es rs ws a e k p σ vs T v} {i : Nat}
@@ -185,7 +185,7 @@ example {P Ψ ts es rs ws a e σ u} (hp : ScopeDeclarations.HasHttp P)
     ∃ a₀ e₀ r w target req,
       BuiltinArgs P ModelHttp.builtins Ψ "Http.sendIn" ScopeSignatures.sendIn
         (Ty.normTys ts) (es.map Eff.norm) rs ws a₀ e₀ ∧
-      Ty.LeQ P [] .empty [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[0]? = some w ∧
+      Ty.ScopedLe P ModelHttp.builtins [] [] [] a₀ a ∧ Eff.Covers [] [] e e₀ ∧ rs = [r] ∧ ws[0]? = some w ∧
       (w = .checkedRequest target req ∨ ∃ s snapshot, w = .checkedAt s snapshot target (some req)) ∧
       ModelHttp.valueRun [w] = .val req ∧
       HasTypeV P ModelHttp.builtins Ψ [] [] [] req TargetTable.clientRequestTy.norm ∧
@@ -193,10 +193,10 @@ example {P Ψ ts es rs ws a e σ u} (hp : ScopeDeclarations.HasHttp P)
       (∃ out obs, ModelHttp.builtins.ioResponse "Http.sendIn" (Ty.normTys ts) (es.map Eff.norm) ws out obs) ∧
       ∀ out obs, ModelHttp.builtins.ioResponse "Http.sendIn" (Ty.normTys ts) (es.map Eff.norm) ws out obs →
         obs = [target] ∧ Outcome.Typed P ModelHttp.builtins Ψ out a₀ ∧ AdequateResult ws out := by
-  obtain ⟨a₀,e₀,r,w,target,req,h1,⟨_,_,le⟩,h2⟩ := request_io (ModelHttp.scopeConditions P hp) rfl (Or.inl rfl) rfl
+  obtain ⟨a₀,e₀,r,w,target,req,h1,le,h2⟩ := request_io (ModelHttp.scopeConditions P hp) rfl (Or.inl rfl) rfl
     args.admissible args.ranges args.signature (.ofClosure relation) passed args.ground had
     (by intro o ho; cases ho; rfl)
-  exact ⟨a₀,e₀,r,w,target,req,h1,le.stripScope_nil,h2⟩
+  exact ⟨a₀,e₀,r,w,target,req,h1,le,h2⟩
 
 /-- ADT の任意の型付き欄も、同じ値を IO の対象位置へ渡す。 -/
 example {P B Ψ b sg ts es rs ws a e k p σ vs as T v} {i : Nat}

@@ -260,7 +260,7 @@ theorem PureRow.replaceValues {P : Program} {B : Builtins} [env : RowEnv P B] (r
   PureRow.of_keys row (fun Ψ ts es rs ws a e args => by
     rw [hsig] at args
     rw [show ∀ cs, row.deltaWith cs = precisionDelta cs from fun cs => congrFun hprovider cs]
-    obtain ⟨out, h, rest⟩ := StandardMapReplaceValues.response env.keys env.valid env.mapSet args
+    obtain ⟨out, h, rest⟩ := StandardMapReplaceValues.response env.keys env.valid env.logic env.mapSet args
     refine ⟨out, ?_, rest⟩
     have chosen : (row.name = "%Map.replaceValues" ∨ row.name = "Map.replaceValues") = True := eq_true hname
     simpa [precisionDelta, chosen] using h)

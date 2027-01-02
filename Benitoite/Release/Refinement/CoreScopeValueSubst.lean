@@ -167,8 +167,8 @@ theorem TransportCore.entails_closedWith {L : LogicDefs} {θ Γ Φ Δ Ξ p} {A B
 
 theorem VClaims.substV_facts {Γ Φ Δ Ξ σ ws} {vs : List VClaim}
     (hfw : ∀ p ∈ Γ.facts ++ Φ,
-      Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
-    ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P Δ (VClaims.substV σ Γ ws vs)).closedPart Δ.sortTable
+      Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+    ∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P Δ (VClaims.substV σ Γ ws vs)).closedPart Δ.sortTable
       (Δ.facts ++ Ξ) (predBind (valEnv σ).values p) :=
   fun p hp => (hfw p hp).mono_scopeLe
     (Ctx.scope_mono_claims fun _ hy => List.mem_append_right _ (List.mem_append_right _ hy)).closedPart
@@ -178,7 +178,7 @@ theorem VClaims.substV_facts {Γ Φ Δ Ξ σ ws} {vs : List VClaim}
 theorem VClaims.substV_ok {store Q C Γ Φ Δ Ξ σ ws} (ht : TypedImages P B store Q C Γ Δ Ξ σ)
     (hws : VClaims.Justified P B C Δ Ξ ws)
     (hfw : ∀ p ∈ Γ.facts ++ Φ,
-      Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
+      Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p)) :
     ∀ {vs : List VClaim}, (∀ x ∈ vs, ObsSubst P B C Δ Ξ σ x.t x.d) → VClaims.SubOk P Γ Φ vs →
       (∀ x ∈ VClaims.substV σ Γ ws vs, ObsTyped P B C Δ Ξ x.t x.d) ∧
       VClaims.SubOk P Δ Ξ (VClaims.substV σ Γ ws vs) ∧

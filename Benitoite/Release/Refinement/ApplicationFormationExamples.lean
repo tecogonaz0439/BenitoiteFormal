@@ -29,9 +29,9 @@ theorem source (P : Program) (B : Builtins) (Ψ : StoreTy) :
   · exact .nil
 
 /-- 同じ呼出しの結果への部分型を持つ依存実引数列は存在しない。 -/
-theorem no_telescope (P : Program) (B : Builtins) (Ψ : StoreTy) :
+theorem no_telescope (P : Program) (B : Builtins) (Ψ : StoreTy) {L : LogicDefs} {A : ResultScope} :
     ¬ ∃ t a e, HasTypeTelArgsQ P B Ψ Qempty [] context [] [] t a e ∧
-      Ty.LeQ P [] .empty context [] a (.tvar 0) := by
+      Ty.LeQ P L A context [] a (.tvar 0) := by
   rintro ⟨t,a,e,args,le⟩
   have wf := Ty.WF.core (Ty.wf_norm (open_telArgs_annotation args).wf.1)
   have eq := tvar_source le rfl
@@ -89,7 +89,7 @@ theorem common_formed {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Decla
     let Γ : Ctx := [some (.fn [] [] (.base .unit) Eff.empty)]
     ∃ t a e, HasTypeVQ P B Ψ Qempty [] Γ [] (.var 0) (.dependentFn t) ∧
       HasTypeTelArgsQ P B Ψ Qempty [] Γ [] [] t a e ∧
-      Ty.LeQ P [] .empty Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e := by
+      Ty.ScopedLe P B [] Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e := by
   dsimp
   have ann : Ty.Annotation P [] [] (.fn [] [] (.base .unit) Eff.empty) :=
     ⟨⟨⟨rfl,by simp⟩,trivial,trivial,trivial,rfl⟩,⟨trivial,trivial,trivial⟩,
@@ -100,26 +100,26 @@ theorem common_formed {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Decla
     · intro i a hi; cases hi
   have reg : CaptureContextRegular P [] [some (.fn [] [] (.base .unit) Eff.empty)] := by
     simpa [Ctx.extend,Ty.shiftV,shiftVTys,Eff.shiftV,Eff.empty] using empty.extend ann
-  obtain ⟨t,a,e,hf,args,⟨_,_,le⟩,cov⟩ := (formed_contrast P B Ψ).1.app_tel rfl hw hs hd reg
-  exact ⟨t,a,e,hf,args,le.stripScope_nil,cov⟩
+  obtain ⟨t,a,e,hf,args,le,cov⟩ := (formed_contrast P B Ψ).1.app_tel rfl hw hs hd reg
+  exact ⟨t,a,e,hf,args,le,cov⟩
 
 /-- 無条件の直接逆転は反例にも適用でき、形成付き共通化は区別される。 -/
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ¬ CaptureContextRegular P [] context ∧ ¬ Ctx.WF 0 0 context ∧
     (∃ ns ps r e, HasTypeVQ P B Ψ Qempty [] context [] (.var 0) (.fn ns ps r e) ∧
       HasTypeVsQ P B Ψ Qempty [] context [] [] ps ∧
-      Ty.LeQ P [] .empty context [] r (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
+      Ty.ScopedLe P B [] context [] r (.tvar 0) ∧ Eff.Covers context [] Eff.empty e) := by
   refine ⟨context_not_regular P,context_not_wf,?_⟩
-  rcases (source P B Ψ).inv_app rfl with ⟨ns,ps,r,e,hf,hs,⟨_,_,le⟩,cov⟩ | ⟨t,a,e,_,args,⟨_,_,le⟩,_⟩
-  · exact ⟨ns,ps,r,e,hf,hs,le.stripScope_nil,cov⟩
-  · exact False.elim (no_telescope P B Ψ ⟨t,a,e,args,le.stripScope_nil⟩)
+  rcases (source P B Ψ).inv_app rfl with ⟨ns,ps,r,e,hf,hs,le,cov⟩ | ⟨t,a,e,_,args,⟨_,_,le⟩,_⟩
+  · exact ⟨ns,ps,r,e,hf,hs,le,cov⟩
+  · exact False.elim (no_telescope P B Ψ ⟨t,a,e,args,le⟩)
 
 /-- 正側の同じ入力が共通化を通ることと、反例の無条件共通化の否定を並べる。 -/
 example {P B Ψ} (hw : Ψ.WF) (hs : Ψ.Sorted) (hd : StoreTy.Declared P Ψ) :
     (let Γ : Ctx := [some (.fn [] [] (.base .unit) Eff.empty)]
       ∃ t a e, HasTypeVQ P B Ψ Qempty [] Γ [] (.var 0) (.dependentFn t) ∧
         HasTypeTelArgsQ P B Ψ Qempty [] Γ [] [] t a e ∧
-        Ty.LeQ P [] .empty Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e) ∧
+        Ty.ScopedLe P B [] Γ [] a (.base .unit) ∧ Eff.Covers Γ [] Eff.empty e) ∧
     ¬ (HasTypeCQ P B Ψ Qempty [] context [] none
         (.app (.var 0) []) (.tvar 0) Eff.empty [] →
       ∃ t a e, HasTypeVQ P B Ψ Qempty [] context [] (.var 0) (.dependentFn t) ∧

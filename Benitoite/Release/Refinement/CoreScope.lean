@@ -5,7 +5,7 @@ import Benitoite.Release.Refinement.ContextClaims
 # 核の照会の範囲
 
 値の判断 `V_Sub`・`C_Sub`・`V_Refine` と `CaptureOk.mk` の照会は、文脈の主張 `Γ.claims` に、正当化した主張の列 `vs` の
-主張を足した範囲 `Ctx.scope P Γ vs` で行う。表はまだ空である。
+主張を足した範囲 `Ctx.scope P Γ vs` で、プログラムの論理の定義の表 `P.logic` を使って行う。
 -/
 
 namespace Benitoite.Release.Refinement
@@ -33,7 +33,7 @@ theorem Ctx.scope_empty_le (P : Program) (Γ : Ctx) (vs : List VClaim) : ScopeLe
 （列の後ろから順に正当化するので、循環しない）。`x.d.norm = x.c.norm` の場合を含む。 -/
 inductive VClaims.SubOk (P : Program) (Γ : Ctx) (Φ : List Pred) : List VClaim → Prop where
   | nil : VClaims.SubOk P Γ Φ []
-  | cons {x vs} : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ x.d x.c → VClaims.SubOk P Γ Φ vs →
+  | cons {x vs} : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ x.d x.c → VClaims.SubOk P Γ Φ vs →
       VClaims.SubOk P Γ Φ (x :: vs)
 
 /-- 正規形が同じなら、部分型（`Ty.LeQ.convert`）である。 -/
@@ -44,8 +44,8 @@ theorem VClaims.SubOk.of_norm {P : Program} {Γ : Ctx} {Φ : List Pred} :
 
 /-- 要素ごとの写し。各要素の部分型を、後ろの列の写しの範囲へ移せれば、列の全体が移る。 -/
 theorem VClaims.SubOk.map {P : Program} {Γ Γ' : Ctx} {Φ Φ' : List Pred} {f : VClaim → VClaim}
-    (hf : ∀ x rest, Ty.LeQ P [] (Ctx.scope P Γ rest) Γ Φ x.d x.c →
-      Ty.LeQ P [] (Ctx.scope P Γ' (rest.map f)) Γ' Φ' (f x).d (f x).c) :
+    (hf : ∀ x rest, Ty.LeQ P P.logic (Ctx.scope P Γ rest) Γ Φ x.d x.c →
+      Ty.LeQ P P.logic (Ctx.scope P Γ' (rest.map f)) Γ' Φ' (f x).d (f x).c) :
     ∀ {vs : List VClaim}, VClaims.SubOk P Γ Φ vs → VClaims.SubOk P Γ' Φ' (vs.map f)
   | [], _ => .nil
   | _ :: _, .cons hx hvs => .cons (hf _ _ hx) (VClaims.SubOk.map hf hvs)

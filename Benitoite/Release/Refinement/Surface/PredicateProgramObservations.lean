@@ -112,7 +112,7 @@ theorem observations_preserved {p : Program} {q : Check.Input} {Ai : CheckAccept
   obtain ⟨checked,_⟩ := CheckAccept.checkProgramAccepted_sound (CheckPreparation.prepare_sound hq p)
     (CheckTables.prepare_names hn) hd hi (CheckTables.prepare_impl_names him) hext ha haccept
   obtain ⟨_,_,main⟩ := legacy_checkProgramAccepted_main hq hn hd hi him hext ha haccept hL T hB hI hR hc hwf hm hr
-  have hcore := (StandardModel.completion_core L externals hL _ T A hI hc).1
+  have hcore := (StandardModel.completion_core L externals hL _ T A hI hwf.types.logic hc).1
   have additions := link_additions _ hwf checked hR (hB ▸ hcore.values)
   obtain ⟨formed,typed,effects,core,_⟩ := StandardModel.included_premises hL T hI hc hR.externalWF (hB ▸ additions)
   rcases CheckPreparation.prepare_cases_fresh q p with same | ⟨rows,same,fresh⟩
@@ -131,7 +131,7 @@ theorem observations_preserved {p : Program} {q : Check.Input} {Ai : CheckAccept
       rw [collected]; exact CheckPreparation.enabled_generated active
     haveI sourceLookup : StandardModel.RowLookup q.builtinSource.builtins := source_lookup active
     haveI targetEnv : StandardModel.RowEnv (resolved base q p) (StandardModel.complete L T A) :=
-      StandardModel.RowEnv.ofAgree hL T hI (StandardModel.complete_agree L T A)
+      StandardModel.RowEnv.ofAgree hL T hI formed.logic (StandardModel.complete_agree L T A)
     have tableComplete : responseTable q.builtinSource rows = StandardModel.complete L T A := tableEq.symm.trans hB
     haveI responseEnv : StandardModel.RowEnv (resolved base q p) (responseTable q.builtinSource rows) :=
       tableComplete ▸ targetEnv

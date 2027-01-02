@@ -205,7 +205,7 @@ theorem Entails.mono_scope {L A₁ A₂ S Ξ p} (h : Entails L A₁ S Ξ p)
   | checkedAt ν hs hl hc _ ih => exact .checkedAt ν hs (hl.mono ha hr ht) hc ih
 
 /-- 空の表の導出は、範囲を外しても導出である（空の表では証明書の検査が範囲に依らないので、検査の範囲を空にする）。
-表が空のときの読みである。表を空でなくするときに、これを使う例と一緒に見直す。 -/
+空の表の導出についての補題であり、核の判断の照会（表 `P.logic`）には、表が空と分かる具体のプログラムでだけ使える。 -/
 theorem Entails.stripScope_nil {A S Ξ p} (h : Entails [] A S Ξ p) : Entails [] .empty S Ξ p := by
   induction h with
   | hyp h => exact .hyp h

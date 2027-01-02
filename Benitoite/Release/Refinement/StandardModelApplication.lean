@@ -76,7 +76,7 @@ theorem included_premises {L : NameLists} (hL : L.WF) {externals P} (T : DataTab
     (hw : P.ExternalWF) (hadd : Program.Additions (program externals) P (complete L T A)) :
     P.WellFormed ∧ P.WellTyped (complete L T A) ∧ P.EffectsOk (complete L T A) ∧
       (complete L T A).CoreAssumptions P ∧ (complete L T A).TargetAgreement P := by
-  have core := completion_core L externals hL P T A hI hc
+  have core := completion_core L externals hL P T A hI hadd.logic hc
   exact ⟨included_wellFormed hI hw hadd,
     included_typed hL T hI (complete_agree L T A) hw hadd,
     included_effectsOk hI hadd, core⟩
@@ -94,7 +94,7 @@ theorem included_stateful_premises {L : NameLists} (hL : L.WF) {externals P} (T 
   exact ⟨included_wellFormed hI hw hadd,
     included_typed hL T hI (complete_agree L T A) hw hadd,
     included_effectsOk hI hadd,
-    completion_stateful_core hL T hI hc ioNames_eq stateNames_eq resourceNames_eq responses⟩
+    completion_stateful_core hL T hI hadd.logic hc ioNames_eq stateNames_eq resourceNames_eq responses⟩
 
 /-- 標準の宣言を含む利用者のプログラムへの系。合成表全体の証拠と仮定側の契約・応答の契約から、同じ完成した表と同じ
 完成した応答表で構成の主定理を使う。外部宣言の構造検証は P の宣言表の上で受ける。 -/

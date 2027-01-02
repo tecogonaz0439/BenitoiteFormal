@@ -153,11 +153,11 @@ def VClaims.Justified (P : Program) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (Φ 
     (vs : List VClaim) : Prop :=
   (∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) ∧ VClaims.SubOk P Γ Φ vs
 
-/-- 文脈 `Δ`・条件 `Ξ` で、正当化した主張を足した大域の範囲の閉じた部分から `p` を導ける（表は空のまま）。 -/
+/-- 文脈 `Δ`・条件 `Ξ` で、正当化した主張を足した大域の範囲の閉じた部分から、プログラムの表 `P.logic` で `p` を導ける。 -/
 def Ctx.Derives (P : Program) (B : Builtins) (store : StoreTy) (Q : NoFailCtx) (C : TypeCtx)
     (Δ : Ctx) (Ξ : List Pred) (p : Pred) : Prop :=
   ∃ vs, VClaims.Justified P B C Δ Ξ vs ∧
-    Entails [] (Ctx.scope P Δ vs).closedPart Δ.sortTable (Δ.facts ++ Ξ) p
+    Entails P.logic (Ctx.scope P Δ vs).closedPart Δ.sortTable (Δ.facts ++ Ξ) p
 
 theorem Ctx.Derives.of_entails {P B store Q C Δ Ξ p}
     (h : Entails [] .empty Δ.sortTable (Δ.facts ++ Ξ) p) : Ctx.Derives P B store Q C Δ Ξ p :=

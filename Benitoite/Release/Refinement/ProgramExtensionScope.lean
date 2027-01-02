@@ -52,7 +52,7 @@ theorem VClaims.SubOk.ofExtends (h : P.Extends P') {Γ : Ctx} {Φ : List Pred} :
     ∀ {vs : List VClaim}, VClaims.SubOk P Γ Φ vs → VClaims.SubOk P' Γ Φ vs
   | [], _ => .nil
   | _ :: vs, .cons hx hvs =>
-    .cons ((hx.ofExtends h).mono_scope (Ctx.scope_ofExtends_le h Γ vs)) (hvs.ofExtends h)
+    .cons (((hx.ofExtends h).mono_logic h.logic).mono_scope (Ctx.scope_ofExtends_le h Γ vs)) (hvs.ofExtends h)
 
 end
 end Benitoite.Release.Refinement

@@ -160,7 +160,7 @@ theorem CaptureOk.core {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
 /-- 捕捉の事実の像は、捕捉が正当化した主張の列の範囲で導く。 -/
 theorem CaptureOk.facts_scoped {P B Ψ R Γ Φ cap} (h : CaptureOk P B Ψ R Γ Φ cap) :
     ∃ vs, VClaims.Justified P B [] [] [] vs ∧
-      ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p) := by
+      ∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p) := by
   cases h with
   | mk _ _ _ _ _ _ _ hf hvs hdc => exact ⟨_, ⟨hvs, hdc⟩, hf⟩
 

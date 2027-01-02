@@ -171,15 +171,15 @@ theorem Capture.bind_extend_assume (cap : Capture) (v : Val) (p : Pred) :
 導き、二つの列を並べた範囲で受ける。 -/
 theorem Capture.facts_extend {P B Ψ} {Γ : Ctx} {Φ : List Pred} {cap : Capture} {a : Ty} {v : Val} {vs : List VClaim}
     (hvs : VClaims.Justified P B [] [] [] vs)
-    (hf : ∀ p ∈ Γ.facts ++ Φ, Entails [] (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p))
+    (hf : ∀ p ∈ Γ.facts ++ Φ, Entails P.logic (Ctx.scope P [] vs).closedPart [] [] (predBind (valEnv cap.env).values p))
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a)) :
     ∃ W, VClaims.Justified P B [] [] [] W ∧ ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
-      Entails [] (Ctx.scope P [] W).closedPart [] [] (predBind (valEnv (cap.extend v).env).values p) := by
+      Entails P.logic (Ctx.scope P [] W).closedPart [] [] (predBind (valEnv (cap.extend v).env).values p) := by
   obtain ⟨ws, hws, hnew⟩ := Ctx.Derives.collect (f := fun p => p.openOptional v.toTerm?)
     (ps := (cap.closeTy a).assume) (fun p hp => hv.assume_optional p hp)
   refine ⟨vs ++ ws, hvs.append hws, fun p hp => ?_⟩
-  have hold : ∀ {x}, Entails [] (Ctx.scope P [] vs).closedPart [] [] x →
-      Entails [] (Ctx.scope P [] (vs ++ ws)).closedPart [] [] x :=
+  have hold : ∀ {x}, Entails P.logic (Ctx.scope P [] vs).closedPart [] [] x →
+      Entails P.logic (Ctx.scope P [] (vs ++ ws)).closedPart [] [] x :=
     fun h => h.mono_scopeLe (Ctx.scope_mono_claims fun _ hy => List.mem_append_left _ hy).closedPart
   rcases List.mem_append.mp hp with hp | hp
   · rcases Ctx.mem_facts_extend.mp hp with hp | ⟨q, hq, rfl⟩
@@ -195,7 +195,7 @@ theorem Capture.facts_extend {P B Ψ} {Γ : Ctx} {Φ : List Pred} {cap : Capture
 theorem CaptureOk.facts_extend {P B Ψ R Γ Φ cap a v} (h : CaptureOk P B Ψ R Γ Φ cap)
     (hv : HasTypeVQ P B Ψ Qempty [] [] [] v (cap.closeTy a)) :
     ∃ W, VClaims.Justified P B [] [] [] W ∧ ∀ p ∈ (Γ.extend a).facts ++ Φ.map Pred.lift,
-      Entails [] (Ctx.scope P [] W).closedPart [] [] (predBind (valEnv (cap.extend v).env).values p) := by
+      Entails P.logic (Ctx.scope P [] W).closedPart [] [] (predBind (valEnv (cap.extend v).env).values p) := by
   cases h with
   | mk _ _ _ _ _ _ _ hf hvs hdc => exact Capture.facts_extend ⟨hvs, hdc⟩ hf hv
 

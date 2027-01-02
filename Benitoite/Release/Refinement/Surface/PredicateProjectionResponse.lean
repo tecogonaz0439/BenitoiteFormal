@@ -83,7 +83,7 @@ theorem response {P B Ψ name types rows ranges values a e}
     rename_i receiver otherValues
     obtain ⟨leafType, path, scalar⟩ := valid.path
     have path' := path.substAt formed 0 types []
-    obtain ⟨leaf, read, typed⟩ := path'.select variance hv.V_Normal
+    obtain ⟨leaf, read, typed⟩ := path'.select variance formed.logic hv.V_Normal
     obtain ⟨c, rfl, _, tag⟩ := typed.canonical_scalar (by
       simpa only [Ty.norm_idem] using scalar_subst scalar types)
     obtain ⟨constructor, fields, observedRoot⟩ := read_data valid.nonempty read

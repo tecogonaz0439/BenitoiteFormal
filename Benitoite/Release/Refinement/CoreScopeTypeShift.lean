@@ -42,8 +42,8 @@ theorem Ctx.scope_shiftTypes_le {P : Program} {k c : Nat} {Γ Δ : Ctx} (hm : Ty
 
 /-- 閉じた部分の範囲の照会を、型の変数のずらしの行き先へ移す。 -/
 theorem TypeCtxMap.entails_scope {P : Program} {k c Γ Δ Φ p} (hm : TypeCtxMap k c Γ Δ) {vs : List VClaim}
-    (hp : Entails [] (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] (Ctx.scope P Δ (vs.map (VClaim.shiftTypes k c))).closedPart Δ.sortTable (Δ.facts ++ Φ) p := by
+    (hp : Entails P.logic (Ctx.scope P Γ vs).closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails P.logic (Ctx.scope P Δ (vs.map (VClaim.shiftTypes k c))).closedPart Δ.sortTable (Δ.facts ++ Φ) p := by
   have h := (hm.transport (Φ := Φ)).entails_closed hp
   have hv : (SubstEnv.shiftTypes k c).values = fun i => some (.var i) := rfl
   simp only [hv, predBind_id] at h

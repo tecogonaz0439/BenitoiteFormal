@@ -123,7 +123,7 @@ theorem guarantees (externals : List (ExternalKey × ExternalDecl)) (hw : (progr
     (link_realizes _ (wellFormed externals hw) closedView)
     (ApplicationExamples.noAssumptions_completion nameLists_wf _) (wellFormed externals hw) (checked externals) σ
 
-/-- 性質1の三検査から、同じ表で追加宣言の十一欄を取り出す具体の適用。 -/
+/-- 性質1の三検査から、同じ表で追加宣言の十二欄を取り出す具体の適用。 -/
 example (op : OpPrim) :
     Refinement.Program.Additions (StandardModel.program []) (desugarProgram op Examples.mainProgram)
       (StandardModel.builtins (desugarProgram op Examples.mainProgram)) :=

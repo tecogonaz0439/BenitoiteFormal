@@ -20,7 +20,7 @@ theorem TypedImages.facts_scoped {P B store Q C Γ Δ Ξ σ Φ}
     (hf : ∀ p ∈ Φ, Ctx.Derives P B store Q C Δ Ξ (predBind (valEnv σ).values p)) :
     ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
       ∀ p ∈ Γ.facts ++ Φ,
-        Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p) := by
+        Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind (valEnv σ).values p) := by
   apply Ctx.Derives.collect
   intro p hp
   rcases List.mem_append.mp hp with hp | hp

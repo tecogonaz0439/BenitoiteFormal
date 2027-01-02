@@ -10,18 +10,18 @@ namespace Benitoite.Release.Refinement
 
 /-- 文脈 `Γ`・条件 `Φ` の部分型で、照会の範囲に正当化した主張の列を持つもの。 -/
 def Ty.ScopedLe (P : Program) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (a b : Ty) : Prop :=
-  ∃ vs, VClaims.Justified P B C Γ Φ vs ∧ Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b
+  ∃ vs, VClaims.Justified P B C Γ Φ vs ∧ Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b
 
 /-- 文脈 `Γ`・条件 `Φ` の依存列の関係で、照会の範囲に正当化した主張の列を持つもの。 -/
 def TelClosure.Scoped (P : Program) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (t u : Tel) : Prop :=
-  ∃ vs, VClaims.Justified P B C Γ Φ vs ∧ TelClosure P [] (Ctx.scope P Γ vs) Γ Φ t u
+  ∃ vs, VClaims.Justified P B C Γ Φ vs ∧ TelClosure P P.logic (Ctx.scope P Γ vs) Γ Φ t u
 
 /-- 文脈 `Γ`・条件 `Φ` の型引数の列の関係で、照会の範囲に正当化した主張の列を持つもの。 -/
 def TypeArgsLe.Scoped (P : Program) (B : Builtins) (C : TypeCtx) (Γ : Ctx) (Φ : List Pred) (vs : List Variance)
     (as bs : List Ty) : Prop :=
-  ∃ ws, VClaims.Justified P B C Γ Φ ws ∧ TypeArgsLe P [] (Ctx.scope P Γ ws) Γ Φ vs as bs
+  ∃ ws, VClaims.Justified P B C Γ Φ ws ∧ TypeArgsLe P P.logic (Ctx.scope P Γ ws) Γ Φ vs as bs
 
-theorem Ty.ScopedLe.intro {P B C Γ Φ a b vs} (hl : Ty.LeQ P [] (Ctx.scope P Γ vs) Γ Φ a b)
+theorem Ty.ScopedLe.intro {P B C Γ Φ a b vs} (hl : Ty.LeQ P P.logic (Ctx.scope P Γ vs) Γ Φ a b)
     (hvs : ∀ x ∈ vs, ObsTyped P B C Γ Φ x.t x.d) (hsub : VClaims.SubOk P Γ Φ vs) : Ty.ScopedLe P B C Γ Φ a b :=
   ⟨vs, ⟨hvs, hsub⟩, hl⟩
 

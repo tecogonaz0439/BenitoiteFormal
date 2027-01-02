@@ -117,11 +117,11 @@ example {P B σ Ψ μ Q C Φ v T a}
 example {P B σ Ψ μ Q C Φ v T a}
     (typed : HasTypeVQ P B Ψ Q C [] Φ v T) (core : T.lazyCore = some a)
     (store : StoreOk P B σ Ψ μ) :
-    ∃ l b, v = .loc l ∧ Ty.LeQ P [] .empty [] Φ b a ∧
+    ∃ l b, v = .loc l ∧ Ty.ScopedLe P B C [] Φ b a ∧
       ((∃ q, μ l = some (.thunk q) ∧ ClosureTy P B (hideBuilders Ψ) [] none q b Eff.empty) ∨
        (∃ w, μ l = some (.done w) ∧ HasTypeV P B Ψ [] [] [] w b)) := by
-  obtain ⟨l,b,hv,hl,⟨_,_,le⟩⟩ := typed.canonical_lazy core
-  refine ⟨l,b,hv,le.stripScope_nil,?_⟩
+  obtain ⟨l,b,hv,hl,le⟩ := typed.canonical_lazy core
+  refine ⟨l,b,hv,le,?_⟩
   rcases store.lazy_cell hl with ⟨q,hq,ht,_⟩ | ⟨w,hw,ht,_⟩
   · exact Or.inl ⟨q,hq,ht⟩
   · exact Or.inr ⟨w,hw,ht⟩

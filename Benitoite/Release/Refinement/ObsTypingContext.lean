@@ -19,7 +19,7 @@ structure ObsMap (P : Program) (B : Builtins) (C : TypeCtx) (Γ Δ : Ctx) (Ξ : 
   declaration : DeclarationImages P C Γ Δ (fun i => some (.var i))
   sorted : ∀ a, Ty.Sorted Γ a → a.Sorted Δ
   facts : ∃ ws, VClaims.Justified P B C Δ Ξ ws ∧
-    ∀ p ∈ Γ.facts, Entails [] (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p
+    ∀ p ∈ Γ.facts, Entails P.logic (Ctx.scope P Δ ws).closedPart Δ.sortTable (Δ.facts ++ Ξ) p
 
 theorem ObsMap.core {B C Γ Δ Ξ Φ} (h : ObsMap P B C Γ Δ Ξ) :
     TransportCore (SubstEnv.valuesOnly (fun i => some (.var i))) Γ Φ Δ Ξ :=
