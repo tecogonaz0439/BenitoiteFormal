@@ -83,6 +83,8 @@ structure Program.WellFormed (P : Program) : Prop where
   impls : ∀ i id, P.impls i = some id → id.Scoped P
   metadata : P.MetadataScoped
   external : P.ExternalWF
+  /-- 篩の論理の定義の表は空である（今の検査器は表を作らない）。 -/
+  logic : P.logic = [] := by rfl
 
 /-- 空の種類列を明示して、格納済み操作の従来の署名形成を取り出す。 -/
 theorem Program.WellFormed.op_scoped_no_ranges {P : Program} (hP : P.WellFormed)

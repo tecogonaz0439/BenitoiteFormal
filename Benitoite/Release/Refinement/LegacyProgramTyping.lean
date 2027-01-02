@@ -246,7 +246,7 @@ theorem embedProgramWellFormed {K P0 B0 B}
     (wf : K.WF P0) (tables : LegacyTables K P0 B0 B)
     (inputs : LegacyDeclarationInputs K P0 B0 B) (old : Benitoite.Release.Program.WellFormed P0) :
     Program.WellFormed (embedProgramWithKinds K P0) := by
-  refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,rfl⟩
   · intro f d hd
     obtain ⟨d0,hd0,rfl⟩ := Option.map_eq_some_iff.mp hd
     have hi := (inputs.declarations.1 f d0 hd0).1

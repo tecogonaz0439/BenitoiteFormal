@@ -59,7 +59,7 @@ private theorem source_types (externals : List (ExternalKey × ExternalDecl))
     (hw : (program externals).ExternalWF) : (source externals).declarations.core.WellFormed := by
   have h := program_wellFormed externals hw
   have hs : (program externals).SameTypes (source externals).declarations.core := ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
-  refine ⟨?_,?_,?_,?_,?_,h.metadata.sameTypes hs,h.external.sameTypes hs⟩
+  refine ⟨?_,?_,?_,?_,?_,h.metadata.sameTypes hs,h.external.sameTypes hs,rfl⟩
   · intro f d hd; cases hd
   · intro c cd hc
     exact ⟨(hs.dataArity _ _).mp (h.cons c cd hc).1,(h.cons c cd hc).2.sameTypes hs⟩

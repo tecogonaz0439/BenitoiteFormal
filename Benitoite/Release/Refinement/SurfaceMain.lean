@@ -22,7 +22,7 @@ theorem desugar_additions {p : Program} {B : Builtins} {op : OpPrim}
     fun d info _ hi => ht.variance.1 d info hi,
     fun c cd _ hc => ht.variance.2 c cd hc,
     fun l os o _ hl ho => he.1 l os o hl ho,
-    fun o od _ ho => he.2.1 o od ho, fun l os _ hl => he.2.2 l os hl⟩
+    fun o od _ ho => he.2.1 o od ho, fun l os _ hl => he.2.2 l os hl, hf.logic⟩
 
 /-- 入口で許す結果の型。 -/
 def MainReturn (a : Ty) : Prop :=

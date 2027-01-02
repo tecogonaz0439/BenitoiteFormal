@@ -141,7 +141,7 @@ theorem checked_outcome : externalCheckedOutcome program result (.val value) = .
   simp [externalCheckedOutcome,check_accepts]
 
 theorem program_wf : program.WellFormed := by
-  refine ⟨?_,?_,?_,?_,?_,?_,external_wf⟩
+  refine ⟨?_,?_,?_,?_,?_,?_,external_wf,rfl⟩
   · intro f d hd; cases hd
   · intro c cd hl
     have he := (constructor_eq hl).2

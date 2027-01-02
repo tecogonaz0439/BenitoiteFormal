@@ -242,6 +242,7 @@ theorem program_wellFormed : program.WellFormed := by
   change program.DataArity "Http.RequestCheckError" 0 at he
   change program.DataArity "Option" 1 at ho
   constructor
+  case logic => rfl
   · intro f d hd; cases hd
   · intro c cd hlookup
     have hm := lookup_mem hlookup

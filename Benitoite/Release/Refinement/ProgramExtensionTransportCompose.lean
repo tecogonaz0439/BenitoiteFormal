@@ -318,6 +318,7 @@ theorem Program.WellFormed.compose_external {B} (h : P.Extends P')
       exact (hscoped i id0 hp).ofExtends h (himpls i id0 hp)
   metadata := hadd.metadata
   external := hext
+  logic := hadd.logic
 
 /-- 旧宣言の整形式と追加宣言の義務から、P' の整形式を得る。旧宣言の実装はその型クラスを P に持つ。 -/
 theorem Program.WellFormed.compose {B} (h : P.Extends P') (himpls : ∀ i id, P.impls i = some id → (P.classes id.cls).isSome)

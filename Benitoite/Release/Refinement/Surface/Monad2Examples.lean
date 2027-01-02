@@ -995,6 +995,7 @@ theorem program_wellFormed : program.WellFormed where
     · intro d info h; cases h
     · exact ⟨by simp [Program.declarationsFor, Program.declarations, Declarations.core, program],
         fun _ _ h => by simp [Program.declarationsFor, Program.declarations, Declarations.core, program] at h⟩
+    · rfl
   defs := by
     intro f d hd
     obtain ⟨rfl, rfl⟩ := generic_lookup hd

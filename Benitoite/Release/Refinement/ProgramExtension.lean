@@ -88,6 +88,8 @@ structure Program.Additions (P P' : Program) (B : Builtins) : Prop where
     ∃ od, P'.ops o = some od ∧ od.eff = l
   opEffects : ∀ o od, P.ops o = none → P'.ops o = some od → ∃ os, P'.effects od.eff = some os ∧ o ∈ os
   builtinEffects : ∀ l os, P.effects l = none → P'.effects l = some os → B.effects l = none
+  /-- 追加した後のプログラムの篩の論理の定義の表は空である。 -/
+  logic : P'.logic = [] := by rfl
 
 /-- P に無く P' にある効果のラベルを、組込みの表が持たない。P' が組込みのラベルへ利用者の操作を足すと、
 ハンドラが処理済みとする効果（`handled`）が P' で小さくなるので、旧宣言の移送はこの条件を要する。 -/

@@ -212,7 +212,7 @@ example : ∃ (P : Program) (B : Builtins) (σ : PathEnv) (q : Closure) (a : Ty)
   have hP : emptyProgram.WellFormed :=
     ⟨(by intro f d h; cases h),(by intro c cd h; cases h),(by intro o od h; cases h),
       (by intro cl cd h; cases h),(by intro i id h; cases h),(by intro d info h; cases h),
-      ⟨by simp [emptyProgram],by intro key decl h; cases h⟩⟩
+      ⟨by simp [emptyProgram],by intro key decl h; cases h⟩,rfl⟩
   have hPB : emptyProgram.WellTyped Model.builtins :=
     ⟨⟨(by intro d info h; cases h),(by intro c cd h; cases h)⟩,⟨by simp [emptyProgram],by intro key decl h; cases h⟩,
       (by intro f d h; cases h),(by intro i id h; cases h)⟩

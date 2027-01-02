@@ -414,7 +414,7 @@ theorem desugar_typed {p : Program} {B : Builtins} {opPrim : OpPrim}
   have hR : ∀ v, (p.declarationsFor v).Realizes (desugarProgram opPrim p) := declarationsFor_realizes hwf
   have hS := declarationsFor_sameTypes opPrim p closedView
   have hT := hwf.types
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, hT.metadata.sameTypes hS, hT.external.sameTypes hS⟩,
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, hT.metadata.sameTypes hS, hT.external.sameTypes hS, hT.logic⟩,
     ⟨hwt.variance.sameTypes hS, hT.external.sameTypes hS, ?_, ?_⟩, hwt.effects⟩
   · intro f d hd
     rcases lookupFun_desugar hd with ⟨sd, hsd, rfl⟩ | ⟨hnd, c, k, cd, ha, hc, rfl⟩ | ⟨hnd, hna, c, cd, ht, hc, rfl⟩

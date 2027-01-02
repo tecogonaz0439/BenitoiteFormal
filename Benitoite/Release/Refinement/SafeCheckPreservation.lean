@@ -42,7 +42,7 @@ end
 /-- 同じ署名と型の宣言を持つ消去後のプログラムも整形式である。 -/
 theorem program_wellFormed {P : Program} (h : P.WellFormed) : (eraseProgram P).WellFormed := by
   have hs := erased_types P
-  refine ⟨?_,?_,?_,?_,?_,h.metadata.sameTypes hs,h.external.sameTypes hs⟩
+  refine ⟨?_,?_,?_,?_,?_,h.metadata.sameTypes hs,h.external.sameTypes hs,h.logic⟩
   · intro f d hd
     obtain ⟨old,ho,rfl⟩ := Option.map_eq_some_iff.mp hd
     obtain ⟨hn,hsg,hbody⟩ := h.defs f old ho

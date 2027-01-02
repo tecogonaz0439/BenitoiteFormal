@@ -114,6 +114,7 @@ theorem user_additions (externals : List (ExternalKey × ExternalDecl))
     (hw : (program externals).ExternalWF) (B : Builtins) :
     Program.Additions (program externals) (userProgram externals) B := by
   constructor
+  case logic => rfl
   case impls => intro i id hn hd; exact (by cases hd)
   case cons => intro c cd hn hd; change (program externals).cons c = some cd at hd; rw [hn] at hd; cases hd
   case ops => intro o od hn hd; exact (by cases hd)

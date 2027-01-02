@@ -65,6 +65,7 @@ theorem link_additions {p : Program} {q : Check.Input} (base : Refinement.Progra
         simpa only [he] using h,
       fun l os hl => hchecked.effects.2.2 l os (he ▸ hl)⟩
   constructor
+  case logic => exact hwf.types.logic
   case defs =>
     intro f d hbase hd
     have hraw : (desugarProgram q.opPrim p).defs f = some d := by
