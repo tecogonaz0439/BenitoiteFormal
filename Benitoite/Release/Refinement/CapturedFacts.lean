@@ -101,7 +101,7 @@ theorem CaptureOk.closeLe₀ {P B Ψ R Γ Φ cap a b} (hc : CaptureOk P B Ψ R �
     (h : Ty.LeQ P [] .empty Γ Φ a b) :
     Ty.ScopedLe P B [] [] [] (cap.closeTy a) (cap.closeTy b) := by
   obtain ⟨vs, hvs, hf⟩ := hc.facts_scoped
-  exact ⟨vs, hvs, (h.rawBindWith (valEnv cap.env) hc.core hf (ScopeLe.empty _)).norm⟩
+  exact ⟨vs, hvs, (h.ofNilLogic.rawBindWith (valEnv cap.env) hc.core hf (ScopeLe.empty _)).norm⟩
 
 /-- 一引数の逐次具体化を、捕捉環境の実際の延長と一致させる。 -/
 theorem HasTypeTelArgsQ.captured_one {P B Ψ Γ Φ cap n x a e v}

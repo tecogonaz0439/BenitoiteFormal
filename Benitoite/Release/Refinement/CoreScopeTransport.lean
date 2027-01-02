@@ -11,9 +11,9 @@ import Benitoite.Release.Refinement.ClosedClaimsBind
 namespace Benitoite.Release.Refinement
 
 /-- 閉じた部分の範囲の照会を、置換の行き先へ移す（`Transport` は変えない。事実は空の表から移す）。 -/
-theorem Transport.entails_closed {θ Γ Φ Δ Ξ p} {A : ResultScope} (ht : Transport θ Γ Φ Δ Ξ)
-    (h : Entails [] A.closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] (A.rawBind θ).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values p) := by
+theorem Transport.entails_closed {L : LogicDefs} {θ Γ Φ Δ Ξ p} {A : ResultScope} (ht : Transport θ Γ Φ Δ Ξ)
+    (h : Entails L A.closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails L (A.rawBind θ).closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values p) := by
   apply (h.rawBindClosed θ ht.allSigs ht.values.sortPreserving).cut
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq

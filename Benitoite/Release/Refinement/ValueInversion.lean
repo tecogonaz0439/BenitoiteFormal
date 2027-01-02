@@ -492,21 +492,34 @@ example (P : Program) (B : Builtins) (Ψ : StoreTy) :
 
 namespace ValueInversionExamples
 
+/-- 整数の型全体は、値 0 を含まないので、1 以上の篩の型の部分型でない（空の表の部分型の仮定を 0 で読む）。 -/
+private theorem integer_month_rejected {P : Program} {A : ResultScope} :
+    ¬ Ty.LeQ P [] A [] [] (.base .integer) monthType := by
+  intro h
+  obtain ⟨_, _, has⟩ := h.assume
+  have he := has (.le (.integer 1) (.var 0)) (by
+    simp [monthType,monthPredicate,Ty.assume,Ty.core,Ty.carrierFacts,Ty.refinementPredicates,Pred.conjuncts])
+  let η : ObservationEnvModel := fun
+    | 0 => some (.integer 0)
+    | _ => none
+  have hw : η.WellSorted SymbolModel.empty (Ctx.sortTable [some (.base .integer)]) := by
+    refine ObservationEnvModel.wellSorted_cons ?_ (ObservationEnvModel.wellSorted_defaults _ _)
+    intro s hs
+    simp only [Ty.sortSlot, Ty.sort?, SortSlot.resolve, Option.some.injEq] at hs
+    exact ⟨.integer 0, rfl, by rw [← hs]; rfl⟩
+  have bad := he.sound_sorted (ι := SymbolModel.empty) η hw (by
+    intro p hp
+    simp [Ty.assume,Ty.core,Ty.carrierFacts,integerBounds,Ty.refinementPredicates,Ctx.facts] at hp
+    rcases hp with rfl | rfl <;> decide)
+  revert bad
+  decide
+
 /-- 値5の篩から、Integer全体が同じ篩に入るとは結論できない。 -/
 private theorem whole_type_rejected (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ¬ (∀ {Q C Γ Φ T c}, HasTypeVQ P B Ψ Q C Γ Φ (.const c) T →
         ConstOK B c ∧ Ty.LeQ P [] .empty Γ Φ (Const.type c) T) := by
   intro h
-  have le := (h (TypedMeaningExamples.month_typed P B Ψ)).2
-  have z : HasTypeVQ P B Ψ Qempty [] [] [] (.const (.integer ⟨0,by decide⟩))
-      (Const.type (.integer ⟨5,by decide⟩)) := .V_Const trivial
-  have mem : Pred.le (.integer 1) (.var 0) ∈ monthType.assume := by
-    simp [monthType,monthPredicate,Ty.assume,Ty.core,Ty.carrierFacts,
-      Ty.refinementPredicates,Pred.conjuncts]
-  have unsound := (z.subtype_facts (.ofLe le) rfl _ mem).elim fun _ h =>
-    Entails.sound_nil (ι := SymbolModel.empty) h.2 (fun _ => none) (by simp [Ctx.facts])
-  revert unsound
-  decide
+  exact integer_month_rejected (h (TypedMeaningExamples.month_typed P B Ψ)).2
 
 example (P : Program) (B : Builtins) (Ψ : StoreTy) :
     ConstOK B (.integer ⟨5,by decide⟩) ∧ monthType.norm.core = .base .integer ∧

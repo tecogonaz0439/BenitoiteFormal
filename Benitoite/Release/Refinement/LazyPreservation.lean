@@ -255,12 +255,7 @@ private theorem pure_ret {P B Ψ R v a e}
     cases hcap with
     | mk _ hn _ _ _ _ _ _ => exact List.length_eq_zero_iff.mp hn.symm
   subst Γ
-  have hΦ : ∀ p ∈ Φ, Ctx.Derives P B Ψ Qempty [] [] [] p := by
-    cases hcap with
-    | mk _ _ _ _ hfw _ _ hf hvs hdc =>
-      intro p hp
-      have hh := hf p (List.mem_append_right _ hp)
-      rw [Pred.bind_closed (hfw p hp).1] at hh; exact ⟨_, ⟨hvs, hdc⟩, hh⟩
+  have hΦ : ∀ p ∈ Φ, Ctx.Derives P B Ψ Qempty [] [] [] p := hcap.empty_derives
   have hb := hbody.weaken_conditions_derives (Ξ := []) hA hw hΦ
   have hc0 : code0.resolveLocals ρ = .ret v := (Closure.mk.inj hq).2.symm
   have htag : (match code0 with | .ret _ => true | _ => false) = true := by

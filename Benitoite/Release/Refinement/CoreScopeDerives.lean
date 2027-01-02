@@ -79,8 +79,8 @@ theorem Ctx.scope_hide_le {P : Program} {Γ : Ctx} (vs : List VClaim) :
     simp only [Nat.zero_add, Ctx.claims]
     exact hh
 
-theorem Entails.hideConts_scope {A Γ Φ p} (h : Entails [] A Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] A (Refinement.hideConts Γ).sortTable ((Refinement.hideConts Γ).facts ++ Φ) p := by
+theorem Entails.hideConts_scope {L A Γ Φ p} (h : Entails L A Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails L A (Refinement.hideConts Γ).sortTable ((Refinement.hideConts Γ).facts ++ Φ) p := by
   apply (h.refine (Ctx.sortTable_refines fun i a s hi hs =>
     ⟨a, hideConts_lookup.mpr ⟨hi, hs.ordinary⟩, hs⟩)).weaken
   intro q hq

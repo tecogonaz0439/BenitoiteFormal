@@ -26,7 +26,7 @@ theorem Ty.ScopedLe.intro {P B C Γ Φ a b vs} (hl : Ty.LeQ P [] (Ctx.scope P Γ
   ⟨vs, ⟨hvs, hsub⟩, hl⟩
 
 theorem Ty.ScopedLe.ofLe {P B C Γ Φ a b} (h : Ty.LeQ P [] .empty Γ Φ a b) : Ty.ScopedLe P B C Γ Φ a b :=
-  ⟨[], ⟨nofun, .nil⟩, h.mono_scope (Ctx.scope_empty_le P Γ [])⟩
+  ⟨[], ⟨nofun, .nil⟩, h.ofNilLogic.mono_scope (Ctx.scope_empty_le P Γ [])⟩
 
 theorem Ty.ScopedLe.refl {P B C Γ Φ a} : Ty.ScopedLe P B C Γ Φ a a := .ofLe .refl
 
@@ -52,7 +52,7 @@ theorem Ty.ScopedLe.norm {P B C Γ Φ a b} (h : Ty.ScopedLe P B C Γ Φ a b) : T
 
 theorem TelClosure.Scoped.ofClosure {P B C Γ Φ t u} (h : TelClosure P [] .empty Γ Φ t u) :
     TelClosure.Scoped P B C Γ Φ t u :=
-  ⟨[], ⟨nofun, .nil⟩, h.mono_scope (Ctx.scope_empty_le P Γ [])⟩
+  ⟨[], ⟨nofun, .nil⟩, h.ofNilLogic.mono_scope (Ctx.scope_empty_le P Γ [])⟩
 
 theorem TelClosure.Scoped.refl {P B C Γ Φ t} : TelClosure.Scoped P B C Γ Φ t t := .ofClosure .refl
 
@@ -70,7 +70,7 @@ theorem TelClosure.Scoped.trans_closure {P B C Γ Φ t u w} (h₁ : TelClosure.S
 
 theorem TypeArgsLe.Scoped.ofArgs {P B C Γ Φ vs as bs} (h : TypeArgsLe P [] .empty Γ Φ vs as bs) :
     TypeArgsLe.Scoped P B C Γ Φ vs as bs :=
-  ⟨[], ⟨nofun, .nil⟩, h.mono_scope (Ctx.scope_empty_le P Γ [])⟩
+  ⟨[], ⟨nofun, .nil⟩, h.ofNilLogic.mono_scope (Ctx.scope_empty_le P Γ [])⟩
 
 theorem TypeArgsLe.Scoped.trans {P B C Γ Φ vs as bs cs} (h₁ : TypeArgsLe.Scoped P B C Γ Φ vs as bs)
     (h₂ : TypeArgsLe.Scoped P B C Γ Φ vs bs cs) : TypeArgsLe.Scoped P B C Γ Φ vs as cs := by

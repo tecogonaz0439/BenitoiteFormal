@@ -331,12 +331,7 @@ theorem ClosureTy.pure_operation {P B Ψ R a e o v od ts}
   cases code0 <;> try cases htag
   rw [app_resolve hbody rfl ρ] at hcode
   cases hcode
-  have hΦ : ∀ p ∈ Φ, Ctx.Derives P B Ψ Qempty [] [] [] p := by
-    cases hcap with
-    | mk _ _ _ _ hfw _ _ hf hvs hdc =>
-      intro p hp
-      have hh := hf p (List.mem_append_right _ hp)
-      rw [Pred.bind_closed (hfw p hp).1] at hh; exact ⟨_, ⟨hvs, hdc⟩, hh⟩
+  have hΦ : ∀ p ∈ Φ, Ctx.Derives P B Ψ Qempty [] [] [] p := hcap.empty_derives
   have hb := hbody.weaken_conditions_derives (Ξ := []) hA hw hΦ
   have han := operation_annotation hb rfl
   obtain ⟨r,f,hargs,hle,hcov⟩ := hb.operation_call hd

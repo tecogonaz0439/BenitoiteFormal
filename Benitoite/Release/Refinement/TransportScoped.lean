@@ -44,7 +44,7 @@ theorem entails {store Q p} (h : TransportScoped P B C θ Γ Φ Δ Ξ)
 theorem le {a b} (h : TransportScoped P B C θ Γ Φ Δ Ξ) (hl : Ty.LeQ P [] .empty Γ Φ a b) :
     Ty.ScopedLe P B C Δ Ξ (a.bind θ) (b.bind θ) := by
   obtain ⟨ws, hws, hf⟩ := h.facts
-  exact ⟨ws, hws, (hl.rawBindWith θ h.core hf (ScopeLe.empty _)).norm⟩
+  exact ⟨ws, hws, (hl.ofNilLogic.rawBindWith θ h.core hf (ScopeLe.empty _)).norm⟩
 
 end TransportScoped
 

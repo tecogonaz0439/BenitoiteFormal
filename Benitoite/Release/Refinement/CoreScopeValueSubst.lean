@@ -155,11 +155,11 @@ theorem Ctx.scope_rawBind_cons_le {Γ : Ctx} {θ : SubstEnv} {x : VClaim} {rest 
     exact ⟨hmem, hcl⟩
 
 /-- 閉じた部分の範囲の照会を、置換の行き先の範囲 `B` へ移す（事実は `B` の照会で受ける）。 -/
-theorem TransportCore.entails_closedWith {θ Γ Φ Δ Ξ p} {A B : ResultScope} (ht : TransportCore θ Γ Φ Δ Ξ)
-    (hf : ∀ q ∈ Γ.facts ++ Φ, Entails [] B.closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values q))
+theorem TransportCore.entails_closedWith {L : LogicDefs} {θ Γ Φ Δ Ξ p} {A B : ResultScope} (ht : TransportCore θ Γ Φ Δ Ξ)
+    (hf : ∀ q ∈ Γ.facts ++ Φ, Entails L B.closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values q))
     (hAB : ScopeLe (A.rawBind θ).closedPart B.closedPart)
-    (h : Entails [] A.closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
-    Entails [] B.closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values p) := by
+    (h : Entails L A.closedPart Γ.sortTable (Γ.facts ++ Φ) p) :
+    Entails L B.closedPart Δ.sortTable (Δ.facts ++ Ξ) (predBind θ.values p) := by
   apply ((h.rawBindClosed θ ht.allSigs ht.values.sortPreserving).mono_scopeLe hAB).cut
   intro q hq
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hq

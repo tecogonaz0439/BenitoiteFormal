@@ -177,6 +177,21 @@ theorem TypeArgsLe.mono_logic {P L A Γ Φ vs as bs} (h : TypeArgsLe P L A Γ Φ
   | .invariant_cons he t => .invariant_cons he (t.mono_logic hL)
 end
 
+/-- 空の表の導出は、どの表の導出でもある（空の表は引ける行を持たない）。 -/
+theorem Ty.LeQ.ofNilLogic {P A Γ Φ a b} (h : Ty.LeQ P [] A Γ Φ a b) {L : LogicDefs} : Ty.LeQ P L A Γ Φ a b :=
+  h.mono_logic (fun _ _ hd => by simp at hd)
+
+theorem TelLe.ofNilLogic {P A Γ Φ t u} (h : TelLe P [] A Γ Φ t u) {L : LogicDefs} : TelLe P L A Γ Φ t u :=
+  h.mono_logic (fun _ _ hd => by simp at hd)
+
+theorem TelClosure.ofNilLogic {P A Γ Φ t u} (h : TelClosure P [] A Γ Φ t u) {L : LogicDefs} :
+    TelClosure P L A Γ Φ t u :=
+  h.mono_logic (fun _ _ hd => by simp at hd)
+
+theorem TypeArgsLe.ofNilLogic {P A Γ Φ vs as bs} (h : TypeArgsLe P [] A Γ Φ vs as bs) {L : LogicDefs} :
+    TypeArgsLe P L A Γ Φ vs as bs :=
+  h.mono_logic (fun _ _ hd => by simp at hd)
+
 mutual
 /-- 空の表の導出は、範囲を空にしても導出である（空の表では証明書の検査が範囲に依らない。`Entails.stripScope_nil`）。
 この組は、表が空のときの読みである。表を空でなくするときに、これを使う例と一緒に見直す。 -/

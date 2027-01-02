@@ -106,4 +106,14 @@ theorem VClaims.weaken_derives {B store Q C} {Γ : Ctx} {Φ Ξ : List Pred} {vs 
   · simpa only [hid] using ht.core.entails_closedWith (VClaims.substV_facts (vs := vs) hfw) le he
   · simpa only [hty] using hl.rawBindWith (valEnv Val.var) ht.core (VClaims.substV_facts (vs := vs) hfw) le
 
+/-- 空の文脈の捕捉の条件は、正当化した主張の列を持つ空の文脈の導出である（条件は閉じているので、捕捉の値で
+束縛しても変わらない）。 -/
+theorem CaptureOk.empty_derives {B Ψ R Φ cap} (hcap : CaptureOk P B Ψ R [] Φ cap) {Q} :
+    ∀ p ∈ Φ, Ctx.Derives P B Ψ Q [] [] [] p := by
+  cases hcap with
+  | mk _ _ _ _ hfw _ _ hf hvs hdc =>
+    intro p hp
+    have hh := hf p (List.mem_append_right _ hp)
+    rw [Pred.bind_closed (hfw p hp).1] at hh; exact ⟨_, ⟨hvs, hdc⟩, hh⟩
+
 end Benitoite.Release.Refinement

@@ -557,7 +557,7 @@ theorem resume_raw_return {P B σ Ψ μ l b t e r R k}
 theorem ContTy.K_Sub₀ {P B σ Ψ R ε k a a' b Eb Re}
     (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.LeQ P [] .empty [] [] a a') :
     ContTy P B σ Ψ R ε k a b Eb Re :=
-  .K_Sub (vs := []) hk (hle.mono_scope (Ctx.scope_empty_le P [] [])) nofun .nil
+  .K_Sub (vs := []) hk (hle.ofNilLogic.mono_scope (Ctx.scope_empty_le P [] [])) nofun .nil
 
 theorem ContTy.K_SubS {P B σ Ψ R ε k a a' b Eb Re}
     (hk : ContTy P B σ Ψ R ε k a' b Eb Re) (hle : Ty.ScopedLe P B [] [] [] a a') :

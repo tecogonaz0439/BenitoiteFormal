@@ -37,7 +37,7 @@ theorem TelLe.open_done {P B Ψ Q C Γ Φ name a b r s e f v}
   cases tail with
   | done result effect =>
     exact ⟨HasTypeTelArgsQ.one hr hΓ va, HasTypeTelArgsQ.one hs hΓ hv,
-      (result.mono_scope (ScopeLe.empty _)).openScoped (vs := []) (cs := []) hb ⟨nofun, .nil⟩ nofun hv,
+      (result.ofNilLogic.mono_scope (ScopeLe.empty _)).openScoped (vs := []) (cs := []) hb ⟨nofun, .nil⟩ nofun hv,
       effect.bind _⟩
 
 /-- 後続の引数の型が依存する、同じ最初の実値を開く。 -/
@@ -47,7 +47,7 @@ theorem TelLe.open_tail {P B Ψ Q C Γ Φ b t u v}
     (hv : HasTypeVQ P B Ψ Q C Γ Φ v b) :
     ∃ W, VClaims.Justified P B C Γ Φ W ∧
       TelLe P [] (Ctx.scope P Γ W) Γ Φ (Tel.bind (Tel.argumentsEnv v) t) (Tel.bind (Tel.argumentsEnv v) u) :=
-  (tail.mono_scope (ScopeLe.empty _)).openScoped (vs := []) (cs := []) hb ⟨nofun, .nil⟩ nofun hv
+  (tail.ofNilLogic.mono_scope (ScopeLe.empty _)).openScoped (vs := []) (cs := []) hb ⟨nofun, .nil⟩ nofun hv
 
 /-- 二番目の型・結果・効果を、順序を保った同じ二実値で具体化する。 -/
 theorem TelLe.open_two {P B Ψ Q C Γ Φ n m a b c d r s e f v w}
