@@ -29826,6 +29826,21 @@
       "coverage": null,
       "implementations": 0,
       "surfaceChecks": 0
+    },
+    {
+      "group": "golden",
+      "name": "testdata/types/refinement-pair-elements-forms-accepted.bnt",
+      "excluded": [],
+      "definitions": 5,
+      "scopes": {
+        "inScope": 5
+      },
+      "coverage": {
+        "matches": 4,
+        "bindings": 0
+      },
+      "implementations": 0,
+      "surfaceChecks": 5
     }
   ],
   "routingManifest": "routing-manifest.json",
